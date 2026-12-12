@@ -34,6 +34,7 @@ object AppLog {
     val lines: SharedFlow<String> = _lines
 
     fun init(context: Context) {
+        if (!BuildConfig.DEBUG) return
         val f = File(context.filesDir, "vtop-debug.log")
         // Rotate: keep one generation (.1). The live log is first moved to a
         // staging name; every cleanup happens only after the preceding move
@@ -91,6 +92,7 @@ object AppLog {
     }
 
     fun d(msg: String) {
+        if (!BuildConfig.DEBUG) return
         _lines.tryEmit(msg)
         try {
             android.util.Log.d("VtopLog", msg)

@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -36,6 +36,18 @@ jobs:
           else
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Verify unit tests and Vital Lint
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintVitalRelease
 
       - name: Restore release keystore from CI secrets (optional)
         if: steps.gate.outputs.release == 'true'
@@ -60,17 +72,6 @@ jobs:
             echo 'VTOP_STORE_FILE_B64 not set; release APK will get the ephemeral CI key.'
           fi
 
-      - name: Set up JDK 17
-        if: steps.gate.outputs.release == 'true'
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        if: steps.gate.outputs.release == 'true'
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Build release APK
         if: steps.gate.outputs.release == 'true'
         run: ./gradlew --no-daemon :app:assembleRelease
@@ -85,6 +86,10 @@ jobs:
             exit 1
           fi
           echo "APK: $apk"
+          {
+            echo "### Release v${{ steps.version.outputs.version }}"
+            echo "- APK: $(basename "$apk") ($(stat -c%s "$apk") bytes)"
+          } >> "$GITHUB_STEP_SUMMARY"
           bt="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)"
           if ! "$bt/apksigner" verify --print-certs "$apk" >/dev/null 2>&1; then
             echo 'Unsigned output: signing with an ephemeral CI key so the APK installs.'

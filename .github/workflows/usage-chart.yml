@@ -13,7 +13,7 @@ jobs:
   chart:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Fetch aggregate stats (public endpoint, totals only)
         run: curl -fsS --retry 3 --max-time 30 https://vtop-usage.sykik.workers.dev/stats -o /tmp/usage-stats.json

@@ -39,8 +39,8 @@ android {
         applicationId = "dev.vtoppp.vtop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.5.5"
+        versionCode = 36
+        versionName = "0.5.6"
     }
 
     buildTypes {
@@ -50,8 +50,12 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            isMinifyEnabled = false
-            // ponytail: nothing to strip with isMinifyEnabled=false; add shrinking rules when it turns on
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
 
             val releaseSigning = signingConfigs.getByName("release")
             val signingReady = releaseSigning.storePassword != null &&

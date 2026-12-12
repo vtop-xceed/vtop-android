@@ -17,7 +17,7 @@ Key password is optional (falls back to store password). The store path defaults
 
 ## Auto release on version bump
 
-`.github/workflows/release.yml` watches pushes to `main` and `workflow_dispatch`. It skips if tag `v<versionName>` exists, builds the APK, signs it (project keystore when CI secrets are present, otherwise an ephemeral CI key — such APKs can't upgrade installs signed with the project key), then creates the `v<versionName>` GitHub release and uploads the APK.
+`.github/workflows/release.yml` watches pushes to `main` and `workflow_dispatch`. Every run executes `:app:testDebugUnitTest` and `:app:lintVitalRelease`; when tag `v<versionName>` does not exist yet, it builds the R8-minified and resource-shrunk APK (`app/proguard-rules.pro`), signs it (project keystore when CI secrets are present, otherwise an ephemeral CI key — such APKs can't upgrade installs signed with the project key), then creates the `v<versionName>` GitHub release and uploads the APK.
 
 **To release: bump `versionName` + `versionCode` in `app/build.gradle.kts`, merge to `main`, done.**
 
@@ -37,4 +37,4 @@ Key password is optional (falls back to store password). The store path defaults
 (User-facing version is in the README. The implementation specifics.)
 
 - Credentials and session cookies never leave the device; the vault is encrypted at rest (`EncryptedSharedPreferences` + Keystore master key), sealed behind a per-use biometric/device-credential prompt on Class 3 biometric devices.
-- Logs (`AppLog`) never contain passwords or session cookies.
+- Logs (`AppLog`) never contain passwords or session cookies, and `AppLog` / `android.util.Log.d` calls are stripped from release builds via `BuildConfig.DEBUG` and `app/proguard-rules.pro`.
