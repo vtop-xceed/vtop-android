@@ -8,8 +8,10 @@ import dev.vtoppp.vtop.data.WarmState
 import dev.vtoppp.vtop.data.pillOf
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -53,9 +55,10 @@ class HomeViewModelT14T18Test {
         // needs Main re-declares its own dispatchers in @Before.
     }
 
-    private fun newVm() = HomeViewModel(
+    private fun newVm(ioDispatcher: CoroutineDispatcher = Dispatchers.IO) = HomeViewModel(
         client = dev.vtoppp.vtop.data.VtopClient(AutoCaptchaClient()),
         authorizedId = "EXAMPLE0000001",
+        ioDispatcher = ioDispatcher,
     )
 
     private val sample = MenuItem("Profile", "studentsRecord/StudentProfileAllView", "Student")
@@ -64,7 +67,7 @@ class HomeViewModelT14T18Test {
 
     @Test
     fun backToMenuReturnsToReadyAndClearsInFlightTitleFlow() = runTest {
-        val vm = newVm()
+        val vm = newVm(ioDispatcher = StandardTestDispatcher(testScheduler))
         // Start a section open (publishes Loading synchronously, launches IO).
         vm.open(sample)
         assertTrue(vm.state.value is HomeUiState.Loading)
@@ -115,7 +118,7 @@ class HomeViewModelT14T18Test {
 
     @Test
     fun openPublishesLoadingBeforeAnyDiskRead() = runTest {
-        val vm = newVm()
+        val vm = newVm(ioDispatcher = StandardTestDispatcher(testScheduler))
         vm.open(sample)
         // Deterministic: the Loading publication is synchronous before the
         // IO coroutine can publish cached/network content.

@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -70,6 +71,7 @@ class HomeViewModel(
         private val client: VtopClient,
         private val authorizedId: String,
         private val isOnline: () -> Boolean = UserDatabase::isOnline,
+        private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val _state =
@@ -1129,7 +1131,7 @@ class HomeViewModel(
         _state.value = HomeUiState.Loading
 
         openJob =
-                viewModelScope.launch(Dispatchers.IO) {
+                viewModelScope.launch(ioDispatcher) {
                     // Stale-while-revalidate: the cached copy renders immediately; the
                     // network refresh replaces it below once the fetch settles.
                     val cached = SessionCache.load(item.endpoint)

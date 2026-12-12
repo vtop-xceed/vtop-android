@@ -47,22 +47,33 @@ class SessionCacheLruTest {
 
     @Test
     fun pruneKeepsOnlyThe128NewestEntries() {
-        val endpoints = (1..130).map { "sec$it" }
-        endpoints.forEach { SessionCache.save(it, "<html>$it</html>") }
+        val firstBatch = (1..128).map { "sec%03d".format(it) }
+        firstBatch.forEach { SessionCache.save(it, "<html>$it</html>") }
 
-        // Distinct, ordered mtimes so prune's newest-wins is well-defined.
+        // Assign strictly increasing, second-aligned mtimes strictly older than now
+        // before adding #129 and #130 so prune() evicts #1 and #2 deterministically.
         val root = tmp.root.resolve("cache")
-        root.listFiles()!!.forEach { f ->
-            val index = endpoints.indexOfFirst { f.name.startsWith(it) }
-            f.setLastModified(1_700_000_000_000L + index)
+        val byName = root.listFiles()!!.associateBy { it.name }
+        val baseMs = (System.currentTimeMillis() / 1_000L - 1_000L) * 1_000L
+        firstBatch.forEachIndexed { idx, ep ->
+            byName.getValue("$ep.html").setLastModified(baseMs + idx * 1_000L)
         }
+
+        SessionCache.save("sec129", "<html>sec129</html>")
+        SessionCache.save("sec130", "<html>sec130</html>")
 
         // Oldest two are gone; the 128 newest survive.
-        for (i in 1..2) assertNull("sec$i should be pruned", SessionCache.load("sec$i"))
-        for (i in 3..130) {
-            val loaded = SessionCache.load("sec$i")
-            assertEquals("<html>sec$i</html>", loaded?.first)
+        for (i in 1..2) {
+            val ep = "sec%03d".format(i)
+            assertNull("$ep should be pruned", SessionCache.load(ep))
         }
+        for (i in 3..128) {
+            val ep = "sec%03d".format(i)
+            val loaded = SessionCache.load(ep)
+            assertEquals("<html>$ep</html>", loaded?.first)
+        }
+        assertEquals("<html>sec129</html>", SessionCache.load("sec129")?.first)
+        assertEquals("<html>sec130</html>", SessionCache.load("sec130")?.first)
     }
 
     @Test
