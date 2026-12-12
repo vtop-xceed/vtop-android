@@ -10,8 +10,11 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -192,6 +195,7 @@ class MainActivity : FragmentActivity() {
 /** Boot phase: straight into the cached app (saved profile) or the login gate. */
 enum class BootPhase { Auto, Login }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Root(
     vault: CredentialVault,
@@ -408,11 +412,15 @@ private fun Root(
         else -> "login"
     }
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        val rootSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+        val rootEnter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val rootExit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         AnimatedContent(
             targetState = branch,
             transitionSpec = {
-                fadeIn(animationSpec = androidx.compose.animation.core.tween(Motion.Content)) togetherWith
-                    fadeOut(animationSpec = androidx.compose.animation.core.tween(Motion.Quick))
+                (scaleIn(rootSpatial, initialScale = 0.96f) + fadeIn(rootEnter)) togetherWith
+                    (scaleOut(rootSpatial, targetScale = 1.02f) + fadeOut(rootExit)) using
+                    SizeTransform(clip = false)
             },
             label = "rootBranch",
         ) { target ->
@@ -611,8 +619,14 @@ private fun Root(
                         loadingAttendanceCourseKeys = loadingAttendanceKeys,
                         onEnsureTimetable = { homeVm.refreshTimetable(it, force = false) },
                         onRefreshTimetable = { homeVm.refreshTimetable(it, force = true) },
-                        onEnsureCalendar = { homeVm.refreshCalendar(force = false) },
-                        onRefreshCalendar = { homeVm.refreshCalendar(force = true) },
+                        onEnsureCalendar = {
+                            homeVm.refreshCalendar(force = false)
+                            homeVm.refreshExamSchedule(force = false)
+                        },
+                        onRefreshCalendar = {
+                            homeVm.refreshCalendar(force = true)
+                            homeVm.refreshExamSchedule(force = true)
+                        },
                         onEnsureMarks = { homeVm.refreshMarksAndGrades(it, force = false) },
                         onRefreshMarks = { homeVm.refreshMarksAndGrades(it, force = true) },
                         onSignOut = {

@@ -218,4 +218,14 @@ class HomeViewModelT14T18Test {
         assertNull(vm.staleNotice.value)
         assertNull(vm.marksNotice.value)
     }
+
+    @Test
+    fun orderCalendarSemesterCandidatesPrioritizesTimetableOverPreview() {
+        val candidates = HomeViewModel.orderCalendarSemesterCandidates(
+            latestTimetableSemId = "BL20262705",
+            attendedSemIds = listOf("BL20262705", "BL20262701"),
+            previewSemIds = listOf("BL20262715", "BL20262705", "BL20262701"),
+        )
+        assertEquals(listOf("BL20262705", "BL20262701", "BL20262715"), candidates)
+    }
 }

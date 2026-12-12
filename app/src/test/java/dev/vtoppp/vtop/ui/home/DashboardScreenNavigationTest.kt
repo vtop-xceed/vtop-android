@@ -15,6 +15,7 @@ class DashboardScreenNavigationTest {
         assertTrue(DashboardScreen.Attendance.isModal)
         assertTrue(DashboardScreen.Timetable.isModal)
         assertTrue(DashboardScreen.GradeHistory.isModal)
+        assertTrue(DashboardScreen.Upcoming.isModal)
 
         assertFalse(DashboardScreen.Overview.isModal)
         assertFalse(DashboardScreen.Calendar.isModal)
@@ -24,6 +25,7 @@ class DashboardScreenNavigationTest {
 
     private fun popBack(current: DashboardScreen): DashboardScreen = when (current) {
         DashboardScreen.GradeHistory -> DashboardScreen.Marks
+        DashboardScreen.Upcoming -> DashboardScreen.Calendar
         DashboardScreen.Attendance,
         DashboardScreen.Timetable,
         DashboardScreen.Calendar,
@@ -35,6 +37,11 @@ class DashboardScreenNavigationTest {
     @Test
     fun backNavigationPopsGradeHistoryToMarks() {
         assertEquals(DashboardScreen.Marks, popBack(DashboardScreen.GradeHistory))
+    }
+
+    @Test
+    fun backNavigationPopsUpcomingToCalendar() {
+        assertEquals(DashboardScreen.Calendar, popBack(DashboardScreen.Upcoming))
     }
 
     @Test

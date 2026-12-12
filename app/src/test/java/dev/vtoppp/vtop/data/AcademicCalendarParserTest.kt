@@ -47,4 +47,48 @@ class AcademicCalendarParserTest {
         assertTrue("Oct 31 found", oct31 != null)
         assertTrue("Oct 31 is holiday or break", oct31!!.isHoliday)
     }
+
+    @Test
+    fun extractsClassGroupsAndSkipsCohortParentheticalExamNotes() {
+        val previewHtml = """
+            <select name="classGroupId" id="classGroupId">
+                <option value="COMB" selected="selected">All Class Group</option>
+                <option value="ALL">General</option>
+            </select>
+        """.trimIndent()
+        assertEquals("COMB", AcademicCalendarParser.extractSelectedClassGroup(previewHtml))
+        assertEquals(listOf("COMB", "ALL"), AcademicCalendarParser.extractClassGroups(previewHtml))
+
+        val monthHtml = """
+            <table class="calendar-table">
+                <h4>DECEMBER-2026</h4>
+                <tr><th>Sunday</th><th>Monday</th><th>Tuesday</th><th>Wednesday</th><th>Thursday</th><th>Friday</th><th>Saturday</th></tr>
+                <tr>
+                    <td></td><td></td>
+                    <td>
+                        <span>1</span>
+                        <span>Instructional Day - General</span>
+                        <span>CAT - II - Freshers</span>
+                        <span>(Continuous Assessment Test-2)</span>
+                    </td>
+                    <td>
+                        <span>2</span>
+                        <span>CAT - I - General</span>
+                        <span>(Continuous Assessment Test-1 (CAT-1))</span>
+                    </td>
+                </tr>
+            </table>
+        """.trimIndent()
+        val parsed = AcademicCalendarParser.parse(monthHtml)
+        assertEquals(2, parsed.size)
+        val dec1 = parsed[0]
+        assertEquals("2026-12-01", dec1.date)
+        assertFalse("Freshers exam note must not mark General day as exam", dec1.isExam)
+        assertEquals("INSTRUCTIONAL", dec1.eventCategory)
+
+        val dec2 = parsed[1]
+        assertEquals("CAT - I", dec2.title)
+        assertEquals("Continuous Assessment Test-1 (CAT-1)", dec2.subtitle)
+        assertTrue(dec2.isExam)
+    }
 }

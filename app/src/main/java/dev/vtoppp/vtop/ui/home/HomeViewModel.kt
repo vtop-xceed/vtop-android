@@ -10,6 +10,8 @@ import dev.vtoppp.vtop.data.AttendanceParser
 import dev.vtoppp.vtop.data.AttendanceSession
 import dev.vtoppp.vtop.data.CALENDAR_SEMESTER_ID
 import dev.vtoppp.vtop.data.CalendarDayEvent
+import dev.vtoppp.vtop.data.ExamScheduleEntry
+import dev.vtoppp.vtop.data.ExamScheduleParser
 import dev.vtoppp.vtop.data.GradeHistoryParser
 import dev.vtoppp.vtop.data.MarksParser
 import dev.vtoppp.vtop.data.ProfileParser
@@ -105,8 +107,23 @@ class HomeViewModel(
 
     companion object {
         private const val ACTIVE_FRESH_TTL_MS = 10 * 60 * 1000L // 10 min
-        private const val CALENDAR_FRESH_TTL_MS = 6 * 60 * 60 * 1000L // 6 hr
+        private const val CALENDAR_FRESH_TTL_MS = 15 * 60 * 1000L // 15 min
         private val LOG_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+        /**
+         * Prefers the student's latest timetable / attended semester before campus-wide
+         * CalendarPreview entries (which can list unrelated intra/cohort semesters with higher IDs).
+         */
+        internal fun orderCalendarSemesterCandidates(
+            latestTimetableSemId: String?,
+            attendedSemIds: List<String>,
+            previewSemIds: List<String>,
+        ): List<String> = (
+            listOfNotNull(latestTimetableSemId?.takeIf { it.isNotBlank() }) +
+                attendedSemIds +
+                previewSemIds +
+                CALENDAR_SEMESTER_ID
+            ).distinct().take(4)
     }
 
     init {
@@ -158,6 +175,10 @@ class HomeViewModel(
                     ResultPageParser.parseGpa(gradeHtml)?.let { gpa ->
                         UserDatabase.saveSemesterResultGpa(authorizedId, semId, gpa)
                     }
+                }
+                SessionCache.load("examinations/doSearchExamScheduleForStudent_$semId")?.first?.let { examHtml ->
+                    val exams = ExamScheduleParser.parse(examHtml, authorizedId, semId)
+                    if (exams.isNotEmpty()) UserDatabase.saveExamSchedule(authorizedId, semId, exams)
                 }
             }
             UserDatabase.loadAllCached(authorizedId)
@@ -238,52 +259,187 @@ class HomeViewModel(
 
     private suspend fun fetchCalendarFromVtop(log: ((String) -> Unit)? = null): Boolean {
         if (!isOnline()) return false
-        val calSemId = CALENDAR_SEMESTER_ID
-        val dateResult = withPortalGate {
-            client.postSubAction(
-                "getDateForSemesterPreview",
-                mapOf("semSubId" to calSemId, "paramReturnId" to "getDateForSemesterPreview"),
-            )
+        val latestTimetableSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
+            ?: UserDatabase.timetableFlow.value
+                .filter { it.regNo == authorizedId && it.semesterSubId.isNotBlank() }
+                .maxOfOrNull { it.semesterSubId }
+        var attendedSems = UserDatabase.semestersFlow.value
+            .filter { it.regNo == authorizedId }
+            .ifEmpty { UserDatabase.loadSemesters(authorizedId) }
+            .map { it.semesterSubId to it.semesterName }
+        if (latestTimetableSem.isNullOrBlank() && attendedSems.isEmpty()) {
+            val ttPageRes = withPortalGate { client.fetchSection("academics/common/StudentTimeTable") }
+            ttPageRes.exceptionOrNull()?.let { err ->
+                if (isConnectivityOrSessionError(err)) return false
+            }
+            val ttDropdownSems = MarksParser.extractSemesters(ttPageRes.getOrNull().orEmpty())
+            if (ttDropdownSems.isNotEmpty()) {
+                attendedSems = ttDropdownSems
+                saveAttendedSemesters(ttDropdownSems)
+            } else {
+                attendedSems = resolveAttendedSemesters()
+            }
         }
-        if (dateResult.isFailure) return false
-        val dateHtml = dateResult.getOrNull().orEmpty()
-        val monthDates = AcademicCalendarParser.extractMonthDates(dateHtml).ifEmpty {
-            listOf(
-                "01-JUN-2026", "01-JUL-2026", "01-AUG-2026",
-                "01-SEP-2026", "01-OCT-2026", "01-NOV-2026",
-            )
+
+        var previewSems: List<Pair<String, String>> = emptyList()
+        val previewRes = withPortalGate { client.fetchSection("academics/common/CalendarPreview") }
+        previewRes.onSuccess { html ->
+            SessionCache.save("academics/common/CalendarPreview", html)
+            previewSems = MarksParser.extractSemesters(html)
+        }.onFailure { err ->
+            if (isConnectivityOrSessionError(err)) return false
         }
-        val allEvents = mutableListOf<CalendarDayEvent>()
-        val aborted = AtomicBoolean(false)
-        coroutineScope {
-            val jobs = monthDates.map { mDate ->
-                async {
-                    if (aborted.get() || !isOnline()) return@async emptyList()
-                    val monthRes = withPortalGate {
+
+        val nameMap = (previewSems + attendedSems).toMap()
+        val candidateSemIds = orderCalendarSemesterCandidates(
+            latestTimetableSemId = latestTimetableSem,
+            attendedSemIds = attendedSems.map { it.first },
+            previewSemIds = previewSems.map { it.first },
+        )
+
+        for (semId in candidateSemIds) {
+            val dateResult = withPortalGate {
+                client.postSubAction(
+                    "getDateForSemesterPreview",
+                    mapOf("semSubId" to semId, "paramReturnId" to "getDateForSemesterPreview"),
+                )
+            }
+            dateResult.exceptionOrNull()?.let { err ->
+                if (isConnectivityOrSessionError(err)) return false
+            }
+            if (dateResult.isFailure) continue
+
+            val dateHtml = dateResult.getOrNull().orEmpty()
+            var activeGroup = AcademicCalendarParser.extractSelectedClassGroup(dateHtml) ?: "COMB"
+            var monthDates = AcademicCalendarParser.extractMonthDates(dateHtml)
+            if (monthDates.isEmpty()) {
+                val groups = (
+                    listOf(activeGroup, "COMB", "ALL") +
+                        AcademicCalendarParser.extractClassGroups(dateHtml)
+                    ).distinct().take(3)
+                for (group in groups) {
+                    val listRes = withPortalGate {
                         client.postSubAction(
-                            "processViewCalendar",
-                            mapOf("semSubId" to calSemId, "classGroupId" to "COMB", "calDate" to mDate),
+                            "getListForSemester",
+                            mapOf("semSubId" to semId, "classGroupId" to group, "paramReturnId" to "getListForSemester"),
                         )
                     }
-                    monthRes.fold(
-                        onSuccess = { mHtml -> AcademicCalendarParser.parse(mHtml, mDate) },
-                        onFailure = { err ->
-                            if (isConnectivityOrSessionError(err)) aborted.set(true)
-                            emptyList()
-                        },
-                    )
+                    listRes.exceptionOrNull()?.let { err ->
+                        if (isConnectivityOrSessionError(err)) return false
+                    }
+                    val listDates = AcademicCalendarParser.extractMonthDates(listRes.getOrNull().orEmpty())
+                    if (listDates.isNotEmpty()) {
+                        monthDates = listDates
+                        activeGroup = group
+                        break
+                    }
                 }
             }
-            for (job in jobs) {
-                allEvents.addAll(job.await())
+            if (monthDates.isEmpty()) {
+                log?.invoke("[$semId] No calendar months available yet")
+                continue
+            }
+
+            val allEvents = mutableListOf<CalendarDayEvent>()
+            val aborted = AtomicBoolean(false)
+            coroutineScope {
+                val jobs = monthDates.map { mDate ->
+                    async {
+                        if (aborted.get() || !isOnline()) return@async emptyList()
+                        val monthRes = withPortalGate {
+                            client.postSubAction(
+                                "processViewCalendar",
+                                mapOf("semSubId" to semId, "classGroupId" to activeGroup, "calDate" to mDate),
+                            )
+                        }
+                        monthRes.fold(
+                            onSuccess = { mHtml -> AcademicCalendarParser.parse(mHtml, mDate) },
+                            onFailure = { err ->
+                                if (isConnectivityOrSessionError(err)) aborted.set(true)
+                                emptyList()
+                            },
+                        )
+                    }
+                }
+                for (job in jobs) {
+                    allEvents.addAll(job.await())
+                }
+            }
+            if (aborted.get()) return false
+            if (allEvents.isNotEmpty()) {
+                UserDatabase.saveCalendarEvents(semId, allEvents, nameMap[semId])
+                log?.invoke("[$semId] Saved ${allEvents.size} calendar events ($activeGroup)")
+                return true
             }
         }
-        if (aborted.get()) return false
-        if (allEvents.isNotEmpty()) {
-            UserDatabase.saveCalendarEvents(calSemId, allEvents)
-            log?.invoke("Saved ${allEvents.size} calendar events")
+        return false
+    }
+
+    private suspend fun fetchExamScheduleFromVtop(
+        semesterSubId: String? = null,
+        log: ((String) -> Unit)? = null,
+    ): Boolean {
+        if (!isOnline()) return false
+        val candidates = if (!semesterSubId.isNullOrBlank()) {
+            listOf(semesterSubId)
+        } else {
+            val stored = UserDatabase.semestersFlow.value
+                .filter { it.regNo == authorizedId }
+                .ifEmpty { UserDatabase.loadSemesters(authorizedId) }
+                .map { it.semesterSubId }
+            val seeded = (
+                listOfNotNull(
+                    ensureLatestSemesterId(),
+                    UserDatabase.calendarSemesterIdFlow.value,
+                ) + stored
+                ).distinct().take(2)
+            if (seeded.isNotEmpty()) {
+                seeded
+            } else {
+                val pageRes = withPortalGate { client.fetchSection("examinations/StudExamSchedule") }
+                pageRes.exceptionOrNull()?.let { err ->
+                    if (isConnectivityOrSessionError(err)) return false
+                }
+                MarksParser.extractSemesters(pageRes.getOrNull().orEmpty())
+                    .map { it.first }
+                    .distinct()
+                    .take(2)
+            }
         }
-        return true
+        if (candidates.isEmpty()) return false
+
+        var validEmptySem: String? = null
+        val todayIso = java.time.LocalDate.now().toString()
+        val primarySem = candidates.first()
+        for (semId in candidates) {
+            val res = withPortalGate {
+                client.postSubAction(
+                    "examinations/doSearchExamScheduleForStudent",
+                    mapOf("semesterSubId" to semId),
+                )
+            }
+            res.exceptionOrNull()?.let { err ->
+                if (isConnectivityOrSessionError(err)) return false
+            }
+            val html = res.getOrNull().orEmpty()
+            if (res.isFailure || !ExamScheduleParser.isValidResponse(html)) continue
+            SessionCache.save("examinations/doSearchExamScheduleForStudent_$semId", html)
+            val entries = ExamScheduleParser.parse(html, authorizedId, semId)
+            val usableFallback = semId != primarySem &&
+                entries.any { it.examDate.isBlank() || it.examDate >= todayIso }
+            if (entries.isNotEmpty() && (semId == primarySem || usableFallback)) {
+                UserDatabase.saveExamSchedule(authorizedId, semId, entries)
+                log?.invoke("[$semId] Cached ${entries.size} exam schedule entries")
+                return true
+            }
+            if (validEmptySem == null) validEmptySem = semId
+        }
+        if (validEmptySem != null) {
+            UserDatabase.saveExamSchedule(authorizedId, validEmptySem, emptyList())
+            log?.invoke("[$validEmptySem] No exam schedule published yet")
+            return true
+        }
+        return false
     }
 
     private suspend fun fetchAttendanceForSemester(
@@ -525,16 +681,6 @@ class HomeViewModel(
                 if (!isOnline()) return@launch
 
                 _rebuildProgress.value = 0.25f
-                _rebuildStep.value = "Syncing Academic Calendar..."
-                appendLog("Fetching academic calendar for $CALENDAR_SEMESTER_ID...")
-                val calOk = fetchCalendarFromVtop(::appendLog)
-                if (!calOk && !isOnline()) {
-                    appendLog("Aborted rebuild: network lost during calendar sync")
-                    return@launch
-                }
-                if (!isOnline()) return@launch
-
-                _rebuildProgress.value = 0.35f
                 _rebuildStep.value = "Discovering attended semesters..."
                 appendLog("Resolving attended semesters list...")
                 val attendedSemesters = resolveAttendedSemesters()
@@ -546,6 +692,17 @@ class HomeViewModel(
                 appendLog(
                         "Found ${attendedSemesters.size} semesters: ${attendedSemesters.joinToString { it.first }}"
                 )
+
+                _rebuildProgress.value = 0.35f
+                _rebuildStep.value = "Syncing Academic Calendar & Exams..."
+                appendLog("Discovering and syncing latest academic calendar...")
+                val calOk = fetchCalendarFromVtop(::appendLog)
+                if (!calOk && !isOnline()) {
+                    appendLog("Aborted rebuild: network lost during calendar sync")
+                    return@launch
+                }
+                if (!isOnline()) return@launch
+                fetchExamScheduleFromVtop(attendedSemesters.firstOrNull()?.first, log = ::appendLog)
 
                 val totalSems = attendedSemesters.size.coerceAtLeast(1)
                 for ((index, pair) in attendedSemesters.withIndex()) {
@@ -712,6 +869,8 @@ class HomeViewModel(
                 attOk && ttOk && profOk
             }
         }
+        refreshCalendar(force = force)
+        refreshExamSchedule(force = force)
     }
 
     fun refreshAttendance(semesterSubId: String? = null, force: Boolean = false) {
@@ -757,9 +916,33 @@ class HomeViewModel(
             key = "calendar",
             force = force,
             ttlMs = CALENDAR_FRESH_TTL_MS,
-            lastUpdatedMs = { UserDatabase.loadCalendarUpdatedAtMs(CALENDAR_SEMESTER_ID) },
+            lastUpdatedMs = {
+                val activeCalSem = UserDatabase.calendarSemesterIdFlow.value
+                val latestSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
+                    ?: UserDatabase.getLatestSemesterId(authorizedId)
+                // If timetable/attendance moved to a different semester than the cached calendar, sync now.
+                if (latestSem != null && activeCalSem != null && activeCalSem != latestSem) {
+                    0L
+                } else {
+                    UserDatabase.loadCalendarUpdatedAtMs(activeCalSem)
+                }
+            },
         ) {
             fetchCalendarFromVtop()
+        }
+    }
+
+    fun refreshExamSchedule(force: Boolean = false) {
+        launchLazy(
+            key = "exam_schedule",
+            force = force,
+            ttlMs = ACTIVE_FRESH_TTL_MS,
+            lastUpdatedMs = {
+                val latestSem = UserDatabase.getLatestSemesterId(authorizedId)
+                UserDatabase.loadExamScheduleUpdatedAtMs(authorizedId, latestSem)
+            },
+        ) {
+            fetchExamScheduleFromVtop()
         }
     }
 
@@ -1001,6 +1184,15 @@ class HomeViewModel(
                                                             val marks = MarksParser.parse(html, authorizedId)
                                                             if (marks.isNotEmpty()) {
                                                                 UserDatabase.saveMarks(authorizedId, marks)
+                                                            }
+                                                        }
+                                                        "examinations/StudExamSchedule",
+                                                        "examinations/doSearchExamScheduleForStudent" -> {
+                                                            val semId = MarksParser.extractLatestSemester(html)
+                                                                .ifBlank { UserDatabase.getLatestSemesterId(authorizedId).orEmpty() }
+                                                            val exams = ExamScheduleParser.parse(html, authorizedId, semId)
+                                                            if (exams.isNotEmpty() && semId.isNotBlank()) {
+                                                                UserDatabase.saveExamSchedule(authorizedId, semId, exams)
                                                             }
                                                         }
                                                     }

@@ -90,4 +90,109 @@ class CalendarAgendaTest {
         assertEquals("Class", CalendarAgenda.humanCategory("INSTRUCTIONAL"))
         assertEquals("Holiday", CalendarAgenda.humanCategory("NO_CLASS"))
     }
+
+    @Test
+    fun buildUpcomingItems_focusesNextClosestExamAndDeduplicatesOverlap() {
+        val events = listOf(
+            day("2026-12-14", "Winter Convocation", "HOLIDAY"),
+            day("2026-12-18", "Mid Term Examination", "EXAM"),
+            day("2026-12-19", "Mid Term Examination", "EXAM"),
+        )
+        val exams = listOf(
+            // Earlier today, already finished by 13:00
+            ExamScheduleEntry(
+                regNo = "24BCY10147",
+                semesterSubId = "BL20262705",
+                examType = "MT",
+                courseCode = "DONE101",
+                courseTitle = "Finished Paper",
+                examDate = "2026-12-13",
+                examTime = "09:00 AM - 11:00 AM",
+                venue = "AB-101",
+            ),
+            // Next closest upcoming exam (even though a Holiday occurs before Dec 18!)
+            ExamScheduleEntry(
+                regNo = "24BCY10147",
+                semesterSubId = "BL20262705",
+                examType = "MT",
+                courseCode = "CSE3006",
+                courseTitle = "Computer Networks",
+                examDate = "2026-12-18",
+                examTime = "10:00 AM - 11:30 AM",
+                venue = "AB02-320",
+                seatNo = "14",
+            ),
+            ExamScheduleEntry(
+                regNo = "24BCY10147",
+                semesterSubId = "BL20262705",
+                examType = "MT",
+                courseCode = "MAT2003",
+                courseTitle = "Linear Algebra",
+                examDate = "2026-12-20",
+                examTime = "10:00 AM - 11:30 AM",
+                venue = "",
+            ),
+        )
+
+        val now = java.time.LocalDateTime.of(2026, 12, 13, 13, 0)
+        val (items, focusIdx) = CalendarAgenda.buildUpcomingItems(events, exams, now)
+
+        // Finished exam excluded; overlapping generic calendar EXAM band deduplicated; Holiday + 2 exams remain
+        assertEquals(3, items.size)
+        assertTrue(items[0] is UpcomingItem.CalendarEvent)
+        assertEquals("Winter Convocation", (items[0] as UpcomingItem.CalendarEvent).row.title)
+
+        // Focus index lands directly on CSE3006 (index 1)
+        assertEquals(1, focusIdx)
+        val closest = items[focusIdx] as UpcomingItem.Exam
+        assertEquals("CSE3006", closest.entry.courseCode)
+        assertEquals("AB02-320", closest.entry.venue)
+        assertTrue(closest.isNextClosest)
+
+        val later = items[2] as UpcomingItem.Exam
+        assertEquals("", later.entry.venue)
+        assertFalse(later.isNextClosest)
+    }
+
+    @Test
+    fun buildUpcomingItems_fallsBackToCalendarExamWhenNoScheduleExists() {
+        val events = listOf(
+            day("2026-12-14", "Republic Holiday", "HOLIDAY"),
+            day("2026-12-18", "Mid Term Examination", "EXAM"),
+        )
+        val now = java.time.LocalDateTime.of(2026, 12, 13, 9, 0)
+        val (items, focusIdx) = CalendarAgenda.buildUpcomingItems(events, emptyList(), now)
+
+        assertEquals(2, items.size)
+        assertEquals(1, focusIdx)
+        val fallbackExam = items[focusIdx] as UpcomingItem.CalendarEvent
+        assertTrue(fallbackExam.isNextExamFallback)
+        assertEquals("EXAM", fallbackExam.row.category)
+    }
+
+    @Test
+    fun upcomingFormattingHelpers_stayCompactAndConsistent() {
+        assertEquals("~in 2 days", dev.vtoppp.vtop.ui.home.compactCountdownLabel(2))
+        assertEquals("Tomorrow", dev.vtoppp.vtop.ui.home.compactCountdownLabel(1))
+        assertEquals("Today", dev.vtoppp.vtop.ui.home.compactCountdownLabel(0))
+        assertEquals("10:00–11:30 AM", dev.vtoppp.vtop.ui.home.formatCompactExamRange("10:00 AM - 11:30 AM"))
+        assertEquals("11:30 AM–01:00 PM", dev.vtoppp.vtop.ui.home.formatCompactExamRange("11:30 AM - 01:00 PM"))
+    }
+
+    @Test
+    fun displayTitle_usesSundayOnSundaysAndDescriptionOtherwise() {
+        val events = listOf(
+            day("2026-12-13", "No Class", "NO_CLASS", "No Instructional Day"), // Sunday
+            day("2026-12-25", "Holiday", "HOLIDAY", "Christmas"),
+            day("2026-12-26", "No Class", "NO_CLASS", "No Instructional Day"), // Saturday
+            day("2026-12-27", "No Class", "NO_CLASS", "No Instructional Day"), // Sunday (collapsed weekend)
+            day("2027-04-02", "Good Friday (Sectional Holiday)", "HOLIDAY", "No Instructional Day"),
+        )
+        val rows = CalendarAgenda.collapse(events, "2026-12-13")
+        assertEquals(4, rows.size)
+        assertEquals("Sunday", CalendarAgenda.displayTitle(rows[0]))
+        assertEquals("Christmas", CalendarAgenda.displayTitle(rows[1]))
+        assertEquals("No Instructional Day", CalendarAgenda.displayTitle(rows[2]))
+        assertEquals("Good Friday (Sectional Holiday)", CalendarAgenda.displayTitle(rows[3]))
+    }
 }

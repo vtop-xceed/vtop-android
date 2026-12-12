@@ -1,8 +1,10 @@
 package dev.vtoppp.vtop.ui.home
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,7 +47,9 @@ import dev.vtoppp.vtop.ui.theme.StatusColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +64,7 @@ import dev.vtoppp.vtop.data.PillKind
 import dev.vtoppp.vtop.data.PillState
 import dev.vtoppp.vtop.data.VtopError
 import dev.vtoppp.vtop.ui.section.SectionScreen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -158,13 +164,42 @@ fun HomeScreen(
     }
 
     // system back inside a section view returns to the menu instead of
-    // exiting the app mid-fetch.
-    BackHandler(
-        enabled = state is HomeUiState.SectionReady || state is HomeUiState.Loading || state is HomeUiState.Failure,
-        onBack = onBackToMenu,
-    )
+    // exiting the app mid-fetch, with predictive back preview.
+    val canGoBack = state is HomeUiState.SectionReady || state is HomeUiState.Loading || state is HomeUiState.Failure
+    val backProgress = remember { Animatable(0f) }
+    var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val backResetSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    PredictiveBackHandler(enabled = canGoBack) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                backEdge = event.swipeEdge
+                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            backProgress.snapTo(0f)
+            onBackToMenu()
+        } catch (e: CancellationException) {
+            backProgress.animateTo(0f, backResetSpec)
+            throw e
+        }
+    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value
+                if (p > 0f) {
+                    val s = 1f - (p * 0.08f)
+                    scaleX = s
+                    scaleY = s
+                    val edgeDir = if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                    translationX = edgeDir * p * 28.dp.toPx()
+                    alpha = 1f - (p * 0.14f)
+                    shape = RoundedCornerShape((p * 28).dp)
+                    clip = true
+                }
+            },
+    ) {
         TopAppBar(
             colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent,
@@ -267,10 +302,14 @@ fun HomeScreen(
             is HomeUiState.Failure -> "failure"
             else -> "idle"
         }
+        val shellSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+        val shellEnter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val shellExit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         AnimatedContent(
             targetState = shellBranch,
             transitionSpec = {
-                fadeIn(tween(Motion.Content)) togetherWith fadeOut(tween(Motion.Quick))
+                (scaleIn(shellSpatial, initialScale = 0.96f) + fadeIn(shellEnter)) togetherWith
+                    fadeOut(shellExit) using SizeTransform(clip = false)
             },
             label = "shellBranch",
         ) { target ->

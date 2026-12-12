@@ -176,3 +176,21 @@ data class MarkEntry(
     val scoredPercentage: Double = 0.0,
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
+
+data class ExamScheduleEntry(
+    val id: Long = 0,
+    val regNo: String,
+    val semesterSubId: String,
+    val examType: String = "",
+    val courseCode: String,
+    val courseTitle: String,
+    val slot: String = "",
+    val examDate: String = "", // ISO YYYY-MM-DD when parseable, else raw string
+    val examSession: String = "",
+    val reportingTime: String = "",
+    val examTime: String = "",
+    val venue: String = "",
+    val seatLocation: String = "",
+    val seatNo: String = "",
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)

@@ -1,16 +1,21 @@
 package dev.vtoppp.vtop.ui.home
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -37,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -97,6 +103,7 @@ import dev.vtoppp.vtop.ui.theme.AppPalette
 import dev.vtoppp.vtop.ui.theme.StatusColors
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,6 +144,7 @@ enum class DashboardScreen(val isModal: Boolean) {
     Settings(false),
     Attendance(true),
     Timetable(true),
+    Upcoming(true),
     GradeHistory(true),
 }
 
@@ -197,6 +205,8 @@ fun MainDashboardScreen(
     }
     val liveProfile = userProfile ?: UserDatabase.profileFlow.collectAsStateWithLifecycle().value
     val liveCalendarEvents by UserDatabase.calendarEventsFlow.collectAsStateWithLifecycle()
+    val liveCalendarSemesterName by UserDatabase.calendarSemesterNameFlow.collectAsStateWithLifecycle()
+    val liveExamSchedule by UserDatabase.examScheduleFlow.collectAsStateWithLifecycle()
 
     val storedTimetable by UserDatabase.timetableFlow.collectAsStateWithLifecycle()
     val liveSessions by UserDatabase.attendanceSessionsFlow.collectAsStateWithLifecycle()
@@ -473,6 +483,7 @@ fun MainDashboardScreen(
     var showGradesPage by rememberSaveable { mutableStateOf(false) }
     var showAttendancePage by rememberSaveable { mutableStateOf(false) }
     var showTimetablePage by rememberSaveable { mutableStateOf(false) }
+    var showUpcomingPage by rememberSaveable { mutableStateOf(false) }
 
     val baseFaculties =
             remember(liveAttendance) {
@@ -553,36 +564,105 @@ fun MainDashboardScreen(
                             .statusBarsPadding(), // Directly beneath system top navbar (time ---
             // signal battery)
             ) {
-        BackHandler(
-                enabled =
-                        selectedNavTab != 0 ||
-                                showGradesPage ||
-                                showAttendancePage ||
-                                showTimetablePage
-        ) {
-            when {
-                showGradesPage -> showGradesPage = false
-                showAttendancePage -> showAttendancePage = false
-                showTimetablePage -> showTimetablePage = false
-                else -> selectedNavTab = 0
+        val canGoBack =
+                selectedNavTab != 0 ||
+                        showGradesPage ||
+                        showAttendancePage ||
+                        showTimetablePage ||
+                        showUpcomingPage
+        val backProgress = remember { Animatable(0f) }
+        var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+        val backResetSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+        PredictiveBackHandler(enabled = canGoBack) { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    backEdge = event.swipeEdge
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
+                backProgress.snapTo(0f)
+                when {
+                    showUpcomingPage -> showUpcomingPage = false
+                    showGradesPage -> showGradesPage = false
+                    showAttendancePage -> showAttendancePage = false
+                    showTimetablePage -> showTimetablePage = false
+                    else -> selectedNavTab = 0
+                }
+            } catch (e: CancellationException) {
+                backProgress.animateTo(0f, backResetSpec)
+                throw e
             }
         }
         val enterEffect = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val exitEffect = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        val spatialFloat = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+        val spatialOffset = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val activePageKey =
+                when {
+                    showAttendancePage -> "attendance"
+                    showTimetablePage -> "timetable"
+                    showUpcomingPage -> "upcoming"
+                    selectedNavTab == 1 -> "calendar"
+                    showGradesPage -> "grades"
+                    selectedNavTab == 2 -> "marks"
+                    selectedNavTab == 3 -> "settings"
+                    else -> "timeline"
+                }
         AnimatedContent(
-                targetState =
-                        when {
-                            showAttendancePage -> "attendance"
-                            showTimetablePage -> "timetable"
-                            selectedNavTab == 1 -> "calendar"
-                            showGradesPage -> "grades"
-                            selectedNavTab == 2 -> "marks"
-                            selectedNavTab == 3 -> "settings"
-                            else -> "timeline"
-                        },
+                targetState = activePageKey,
                 transitionSpec = {
-                    fadeIn(enterEffect) togetherWith fadeOut(exitEffect)
+                    fun isModal(key: String) =
+                            key == "attendance" ||
+                                    key == "timetable" ||
+                                    key == "upcoming" ||
+                                    key == "grades"
+                    fun tabIndex(key: String) =
+                            when (key) {
+                                "timeline" -> 0
+                                "calendar" -> 1
+                                "marks" -> 2
+                                "settings" -> 3
+                                else -> -1
+                            }
+                    when {
+                        isModal(targetState) && !isModal(initialState) -> {
+                            (slideInVertically(spatialOffset) { it / 14 } +
+                                    scaleIn(spatialFloat, initialScale = 0.94f) +
+                                    fadeIn(enterEffect)) togetherWith
+                                    (scaleOut(spatialFloat, targetScale = 0.96f) +
+                                            fadeOut(exitEffect))
+                        }
+                        !isModal(targetState) && isModal(initialState) -> {
+                            (scaleIn(spatialFloat, initialScale = 0.96f) +
+                                    fadeIn(enterEffect)) togetherWith
+                                    (slideOutVertically(spatialOffset) { it / 14 } +
+                                            scaleOut(spatialFloat, targetScale = 0.92f) +
+                                            fadeOut(exitEffect))
+                        }
+                        tabIndex(targetState) >= 0 && tabIndex(initialState) >= 0 -> {
+                            val dir = if (tabIndex(targetState) > tabIndex(initialState)) 1 else -1
+                            (slideInHorizontally(spatialOffset) { dir * (it / 10) } +
+                                    fadeIn(enterEffect)) togetherWith
+                                    (slideOutHorizontally(spatialOffset) { -dir * (it / 10) } +
+                                            fadeOut(exitEffect))
+                        }
+                        else -> fadeIn(enterEffect) togetherWith fadeOut(exitEffect)
+                    }.using(SizeTransform(clip = false))
                 },
+                modifier =
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = backProgress.value
+                            if (p > 0f) {
+                                val s = 1f - (p * 0.08f)
+                                scaleX = s
+                                scaleY = s
+                                val edgeDir =
+                                        if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                                translationX = edgeDir * p * 28.dp.toPx()
+                                alpha = 1f - (p * 0.14f)
+                                shape = RoundedCornerShape((p * 28).dp)
+                                clip = true
+                            }
+                        },
                 label = "navContent",
         ) { contentKey ->
             if (contentKey != "settings" && isRebuilding) {
@@ -593,6 +673,7 @@ fun MainDashboardScreen(
                             selectedNavTab = 3
                             showAttendancePage = false
                             showTimetablePage = false
+                            showUpcomingPage = false
                             showGradesPage = false
                         },
                 )
@@ -602,7 +683,22 @@ fun MainDashboardScreen(
                                 LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureCalendar() }
                                 AcademicCalendarPage(
                                         events = liveCalendarEvents,
-                                        onRefresh = onRefreshCalendar
+                                        exams = liveExamSchedule,
+                                        semesterName = liveCalendarSemesterName,
+                                        now = now,
+                                        onOpenUpcoming = { showUpcomingPage = true },
+                                        onRefresh = onRefreshCalendar,
+                                )
+                        }
+                        "upcoming" -> {
+                                LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureCalendar() }
+                                UpcomingExamsPage(
+                                        events = liveCalendarEvents,
+                                        exams = liveExamSchedule,
+                                        semesterName = liveCalendarSemesterName,
+                                        now = now,
+                                        onBack = { showUpcomingPage = false },
+                                        onRefresh = onRefreshCalendar,
                                 )
                         }
                         "attendance" -> {
@@ -1045,7 +1141,8 @@ fun MainDashboardScreen(
         // Grade History)
         // ponytail: sticky bottom container with soft gradient scrim prevents navbar from floating
         // adrift
-        val hideBottomBar = showTimetablePage || showAttendancePage || showGradesPage
+        val hideBottomBar =
+                showTimetablePage || showAttendancePage || showGradesPage || showUpcomingPage
         AnimatedVisibility(
                 visible = !hideBottomBar,
                 enter =
@@ -1245,7 +1342,12 @@ private fun FloatingDashboardNavBar(
                 IconToggleButton(
                         checked = isSelected,
                         onCheckedChange = { onTabSelected(index) },
-                        shapes = IconButtonDefaults.toggleableShapes(),
+                        shapes =
+                                IconButtonDefaults.toggleableShapes(
+                                        shape = CircleShape,
+                                        pressedShape = CircleShape,
+                                        checkedShape = CircleShape,
+                                ),
                         colors =
                                 IconButtonDefaults.iconToggleButtonColors(
                                         containerColor = Color.Transparent,

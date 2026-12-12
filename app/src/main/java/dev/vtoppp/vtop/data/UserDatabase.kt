@@ -244,6 +244,12 @@ class UserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, 
                 runCatching { db.execSQL("ALTER TABLE student_attendance ADD COLUMN course_type_a TEXT NOT NULL DEFAULT ''") }
             }
         }
+        if (oldVersion < 13) {
+            step(db) {
+                createExamScheduleTable(db)
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_exam_schedule_reg ON exam_schedule(reg_no, semester_sub_id)")
+            }
+        }
     }
 
     private fun step(db: SQLiteDatabase, action: () -> Unit) {
@@ -261,6 +267,7 @@ class UserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, 
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_timetable_classes_reg ON timetable_classes(reg_no, semester_sub_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_student_marks_reg ON student_marks(reg_no, semester_sub_id)")
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_grade_history_reg ON grade_history(reg_no, semester_sub_id)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_exam_schedule_reg ON exam_schedule(reg_no, semester_sub_id)")
     }
 
     private fun createAcademicTables(db: SQLiteDatabase) {
@@ -366,11 +373,36 @@ class UserDatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, 
             );
             """.trimIndent(),
         )
+        createExamScheduleTable(db)
+    }
+
+    private fun createExamScheduleTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS exam_schedule (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reg_no TEXT NOT NULL,
+                semester_sub_id TEXT NOT NULL,
+                exam_type TEXT NOT NULL DEFAULT '',
+                course_code TEXT NOT NULL,
+                course_title TEXT NOT NULL,
+                slot TEXT NOT NULL DEFAULT '',
+                exam_date TEXT NOT NULL DEFAULT '',
+                exam_session TEXT NOT NULL DEFAULT '',
+                reporting_time TEXT NOT NULL DEFAULT '',
+                exam_time TEXT NOT NULL DEFAULT '',
+                venue TEXT NOT NULL DEFAULT '',
+                seat_location TEXT NOT NULL DEFAULT '',
+                seat_no TEXT NOT NULL DEFAULT '',
+                updated_at_ms INTEGER NOT NULL
+            );
+            """.trimIndent(),
+        )
     }
 
     companion object {
         const val DB_NAME = "vtop_user_data.db"
-        const val DB_VERSION = 12
+        const val DB_VERSION = 13
     }
 }
 
@@ -402,6 +434,15 @@ object UserDatabase {
 
     private val _calendarEventsFlow = MutableStateFlow<List<CalendarDayEvent>>(emptyList())
     val calendarEventsFlow: StateFlow<List<CalendarDayEvent>> = _calendarEventsFlow.asStateFlow()
+
+    private val _calendarSemesterIdFlow = MutableStateFlow<String?>(null)
+    val calendarSemesterIdFlow: StateFlow<String?> = _calendarSemesterIdFlow.asStateFlow()
+
+    private val _calendarSemesterNameFlow = MutableStateFlow<String?>(null)
+    val calendarSemesterNameFlow: StateFlow<String?> = _calendarSemesterNameFlow.asStateFlow()
+
+    private val _examScheduleFlow = MutableStateFlow<List<ExamScheduleEntry>>(emptyList())
+    val examScheduleFlow: StateFlow<List<ExamScheduleEntry>> = _examScheduleFlow.asStateFlow()
 
     private val _semestersFlow = MutableStateFlow<List<SemesterAttended>>(emptyList())
     val semestersFlow: StateFlow<List<SemesterAttended>> = _semestersFlow.asStateFlow()
@@ -480,6 +521,7 @@ object UserDatabase {
         loadMarks(regNo)
         loadSemesterResults(regNo)
         loadCalendarEvents()
+        loadExamSchedule(regNo)
     }
 
     fun init(context: Context) {
@@ -604,6 +646,21 @@ object UserDatabase {
         val db = helper?.readableDatabase ?: return null
         return db.rawQuery(
             "SELECT semester_sub_id FROM semesters_attended WHERE reg_no = ? ORDER BY semester_sub_id DESC LIMIT 1",
+            arrayOf(regNo),
+        ).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    /** Returns the newest semester ID that has cached timetable slots for [regNo]. */
+    fun getLatestTimetableSemesterId(regNo: String): String? {
+        val db = helper?.readableDatabase ?: return null
+        return db.rawQuery(
+            """
+            SELECT semester_sub_id FROM timetable_classes
+            WHERE reg_no = ? AND semester_sub_id != ''
+            ORDER BY semester_sub_id DESC LIMIT 1
+            """.trimIndent(),
             arrayOf(regNo),
         ).use { c ->
             if (c.moveToFirst()) c.getString(0) else null
@@ -1365,13 +1422,19 @@ object UserDatabase {
         return list
     }
 
-    fun saveCalendarEvents(semesterSubId: String, events: List<CalendarDayEvent>) {
+    fun saveCalendarEvents(
+        semesterSubId: String,
+        events: List<CalendarDayEvent>,
+        semesterName: String? = null,
+    ) {
         if (events.isEmpty()) return
         val db = helper?.writableDatabase ?: return
         val now = System.currentTimeMillis()
         db.inTransaction {
-            // Clear only the months that were actually re-fetched: a month whose fetch
-            // failed must keep its cached days instead of vanishing from the calendar.
+            // Clear stale events from older semesters once a newer semester calendar lands,
+            // and clear only the re-fetched months inside the active semester so partial month
+            // failures keep their cached days.
+            db.delete("academic_calendar", "semester_sub_id != ?", arrayOf(semesterSubId))
             val months = events.mapTo(LinkedHashSet()) { it.monthYear }
             db.compileStatement(
                 "DELETE FROM academic_calendar WHERE semester_sub_id = ? AND month_year = ?",
@@ -1409,18 +1472,41 @@ object UserDatabase {
                 }
             }
         }
+        resolveCalendarSemesterLabel(semesterSubId, semesterName)
         // Publish what is actually stored, so a partial sync keeps the other months on screen
         _calendarEventsFlow.value = loadCalendarEvents(semesterSubId)
         bumpRevision()
     }
 
+    private fun resolveCalendarSemesterLabel(semesterSubId: String, explicitName: String? = null) {
+        _calendarSemesterIdFlow.value = semesterSubId
+        val fromExplicit = explicitName?.substringBefore(" - ")?.trim()?.takeIf { it.isNotBlank() }
+        val fromDb = semesterName(semesterSubId)
+        val fromCache = SessionCache.load("academics/common/CalendarPreview")?.first?.let { html ->
+            MarksParser.extractSemesters(html)
+                .firstOrNull { it.first == semesterSubId }
+                ?.second
+                ?.substringBefore(" - ")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+        }
+        val resolved = fromExplicit ?: fromDb ?: fromCache
+        if (resolved != null || _calendarSemesterNameFlow.value == null) {
+            _calendarSemesterNameFlow.value = resolved
+        }
+    }
+
     /** Latest calendar sync timestamp (epoch ms), or 0L if empty. */
-    fun loadCalendarUpdatedAtMs(semesterSubId: String = CALENDAR_SEMESTER_ID): Long {
+    fun loadCalendarUpdatedAtMs(semesterSubId: String? = null): Long {
         val db = helper?.readableDatabase ?: return 0L
-        return db.rawQuery(
-            "SELECT MAX(updated_at_ms) FROM academic_calendar WHERE semester_sub_id = ?",
-            arrayOf(semesterSubId),
-        ).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+        return if (semesterSubId.isNullOrBlank()) {
+            db.rawQuery("SELECT MAX(updated_at_ms) FROM academic_calendar", null)
+        } else {
+            db.rawQuery(
+                "SELECT MAX(updated_at_ms) FROM academic_calendar WHERE semester_sub_id = ?",
+                arrayOf(semesterSubId),
+            )
+        }.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
     }
 
     /** Name of one semester, branch suffix removed. */
@@ -1436,8 +1522,13 @@ object UserDatabase {
 
     fun loadCalendarEvents(semesterSubId: String? = null): List<CalendarDayEvent> {
         val db = helper?.readableDatabase ?: return emptyList()
-        val selection = if (semesterSubId.isNullOrBlank()) null else "semester_sub_id = ?"
-        val args = if (semesterSubId.isNullOrBlank()) null else arrayOf(semesterSubId)
+        val resolvedSemId = semesterSubId?.takeIf { it.isNotBlank() } ?: db.rawQuery(
+            "SELECT semester_sub_id FROM academic_calendar ORDER BY updated_at_ms DESC, semester_sub_id DESC LIMIT 1",
+            null,
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+        val selection = if (resolvedSemId.isNullOrBlank()) null else "semester_sub_id = ?"
+        val args = if (resolvedSemId.isNullOrBlank()) null else arrayOf(resolvedSemId)
         val list = mutableListOf<CalendarDayEvent>()
         db.query("academic_calendar", null, selection, args, null, null, "date ASC").use { c ->
             val dateIdx = c.getColumnIndexOrThrow("date")
@@ -1468,7 +1559,114 @@ object UserDatabase {
             }
         }
         if (list.isNotEmpty()) {
+            resolvedSemId?.let { resolveCalendarSemesterLabel(it) }
             _calendarEventsFlow.value = list
+        }
+        return list
+    }
+
+    fun saveExamSchedule(regNo: String, semesterSubId: String, entries: List<ExamScheduleEntry>) {
+        val db = helper?.writableDatabase ?: return
+        val now = System.currentTimeMillis()
+        db.inTransaction {
+            db.delete("exam_schedule", "reg_no = ? AND semester_sub_id = ?", arrayOf(regNo, semesterSubId))
+            if (entries.isNotEmpty()) {
+                db.compileStatement(
+                    """
+                    INSERT INTO exam_schedule (
+                        reg_no, semester_sub_id, exam_type, course_code, course_title,
+                        slot, exam_date, exam_session, reporting_time, exam_time,
+                        venue, seat_location, seat_no, updated_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                ).use { stmt ->
+                    for (e in entries) {
+                        stmt.clearBindings()
+                        stmt.bindString(1, regNo)
+                        stmt.bindString(2, semesterSubId)
+                        stmt.bindString(3, e.examType)
+                        stmt.bindString(4, e.courseCode)
+                        stmt.bindString(5, e.courseTitle)
+                        stmt.bindString(6, e.slot)
+                        stmt.bindString(7, e.examDate)
+                        stmt.bindString(8, e.examSession)
+                        stmt.bindString(9, e.reportingTime)
+                        stmt.bindString(10, e.examTime)
+                        stmt.bindString(11, e.venue)
+                        stmt.bindString(12, e.seatLocation)
+                        stmt.bindString(13, e.seatNo)
+                        stmt.bindLong(14, now)
+                        stmt.executeInsert()
+                    }
+                }
+            }
+        }
+        loadExamSchedule(regNo)
+        bumpRevision()
+    }
+
+    fun loadExamScheduleUpdatedAtMs(regNo: String, semesterSubId: String? = null): Long {
+        val db = helper?.readableDatabase ?: return 0L
+        return if (semesterSubId.isNullOrBlank()) {
+            db.rawQuery("SELECT MAX(updated_at_ms) FROM exam_schedule WHERE reg_no = ?", arrayOf(regNo))
+        } else {
+            db.rawQuery(
+                "SELECT MAX(updated_at_ms) FROM exam_schedule WHERE reg_no = ? AND semester_sub_id = ?",
+                arrayOf(regNo, semesterSubId),
+            )
+        }.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+    }
+
+    fun loadExamSchedule(regNo: String, semesterSubId: String? = null): List<ExamScheduleEntry> {
+        val db = helper?.readableDatabase ?: return emptyList()
+        val resolvedSemId = semesterSubId?.takeIf { it.isNotBlank() } ?: db.rawQuery(
+            "SELECT semester_sub_id FROM exam_schedule WHERE reg_no = ? ORDER BY updated_at_ms DESC, semester_sub_id DESC LIMIT 1",
+            arrayOf(regNo),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+        val selection = if (resolvedSemId.isNullOrBlank()) "reg_no = ?" else "reg_no = ? AND semester_sub_id = ?"
+        val args = if (resolvedSemId.isNullOrBlank()) arrayOf(regNo) else arrayOf(regNo, resolvedSemId)
+        val list = mutableListOf<ExamScheduleEntry>()
+        db.query("exam_schedule", null, selection, args, null, null, "exam_date ASC, course_code ASC").use { c ->
+            val idIdx = c.getColumnIndexOrThrow("id")
+            val regIdx = c.getColumnIndexOrThrow("reg_no")
+            val semIdx = c.getColumnIndexOrThrow("semester_sub_id")
+            val typeIdx = c.getColumnIndexOrThrow("exam_type")
+            val codeIdx = c.getColumnIndexOrThrow("course_code")
+            val titleIdx = c.getColumnIndexOrThrow("course_title")
+            val slotIdx = c.getColumnIndexOrThrow("slot")
+            val dateIdx = c.getColumnIndexOrThrow("exam_date")
+            val sessionIdx = c.getColumnIndexOrThrow("exam_session")
+            val repIdx = c.getColumnIndexOrThrow("reporting_time")
+            val timeIdx = c.getColumnIndexOrThrow("exam_time")
+            val venueIdx = c.getColumnIndexOrThrow("venue")
+            val seatLocIdx = c.getColumnIndexOrThrow("seat_location")
+            val seatNoIdx = c.getColumnIndexOrThrow("seat_no")
+            val updIdx = c.getColumnIndexOrThrow("updated_at_ms")
+            while (c.moveToNext()) {
+                list.add(
+                    ExamScheduleEntry(
+                        id = c.getLong(idIdx),
+                        regNo = c.getString(regIdx),
+                        semesterSubId = c.getString(semIdx),
+                        examType = c.getString(typeIdx) ?: "",
+                        courseCode = c.getString(codeIdx),
+                        courseTitle = c.getString(titleIdx),
+                        slot = c.getString(slotIdx) ?: "",
+                        examDate = c.getString(dateIdx) ?: "",
+                        examSession = c.getString(sessionIdx) ?: "",
+                        reportingTime = c.getString(repIdx) ?: "",
+                        examTime = c.getString(timeIdx) ?: "",
+                        venue = c.getString(venueIdx) ?: "",
+                        seatLocation = c.getString(seatLocIdx) ?: "",
+                        seatNo = c.getString(seatNoIdx) ?: "",
+                        updatedAtMs = c.getLong(updIdx),
+                    ),
+                )
+            }
+        }
+        if (semesterSubId.isNullOrBlank()) {
+            _examScheduleFlow.value = list
         }
         return list
     }
@@ -1515,6 +1713,7 @@ object UserDatabase {
                     db.delete("grade_history", null, null)
                     db.delete("semester_results", null, null)
                     db.delete("academic_calendar", null, null)
+                    db.delete("exam_schedule", null, null)
                 } else {
                     val args = arrayOf(regNo)
                     db.delete("user_profile", "reg_no = ?", args)
@@ -1527,6 +1726,7 @@ object UserDatabase {
                     db.delete("grade_history", "reg_no = ?", args)
                     db.delete("semester_results", "reg_no = ?", args)
                     db.delete("academic_calendar", null, null)
+                    db.delete("exam_schedule", "reg_no = ?", args)
                 }
             }
         } catch (e: Exception) {
@@ -1541,6 +1741,9 @@ object UserDatabase {
         _attendanceSessionsFlow.value = emptyList()
         _attendanceFlow.value = emptyList()
         _calendarEventsFlow.value = emptyList()
+        _calendarSemesterIdFlow.value = null
+        _calendarSemesterNameFlow.value = null
+        _examScheduleFlow.value = emptyList()
         _semestersFlow.value = emptyList()
         bumpRevision()
     }

@@ -55,6 +55,9 @@ object AcademicCalendarParser {
         RegexOption.IGNORE_CASE,
     )
 
+    private val HEADER_SPLIT_REGEX = Regex("""[\s-]+""")
+    private val GENERAL_SUFFIX_REGEX = Regex("""\s*-\s*General\s*$""", RegexOption.IGNORE_CASE)
+
     /**
      * Extracts available month dates from getDateForSemesterPreview or getListForSemester HTML.
      * Looks for `processViewCalendar('01-OCT-2026')` patterns. VTOP escapes the quotes as
@@ -66,6 +69,27 @@ object AcademicCalendarParser {
             .filter { it.isNotBlank() }
             .distinct()
             .toList()
+
+    /** Extracts selectable classGroupId option values (e.g. COMB, ALL) from preview HTML. */
+    fun extractClassGroups(html: String): List<String> {
+        val doc = Jsoup.parse(html)
+        return doc.select("select#classGroupId option, select[name=classGroupId] option")
+            .mapNotNull { opt ->
+                val v = opt.attr("value").trim()
+                val text = opt.text().trim()
+                if (v.isBlank() || text.startsWith("--")) null else v
+            }
+            .distinct()
+    }
+
+    /** Returns the pre-selected classGroupId option if one is marked `selected`. */
+    fun extractSelectedClassGroup(html: String): String? {
+        val doc = Jsoup.parse(html)
+        return doc.selectFirst("select#classGroupId option[selected], select[name=classGroupId] option[selected]")
+            ?.attr("value")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+    }
 
     /**
      * Parses the VTOP calendar matrix HTML for a given month into structured [CalendarDayEvent]s.
@@ -80,7 +104,7 @@ object AcademicCalendarParser {
 
         if (h4Text.isNotBlank()) {
             displayMonthYear = h4Text
-            val parts = h4Text.split(" ").filter { it.isNotBlank() }
+            val parts = h4Text.split(HEADER_SPLIT_REGEX).filter { it.isNotBlank() }
             if (parts.isNotEmpty()) {
                 val mName = parts[0].uppercase(Locale.US)
                 monthNum = MONTH_MAP[mName] ?: "10"
@@ -118,18 +142,32 @@ object AcademicCalendarParser {
                 val dow = if (colIdx < DAYS_OF_WEEK.size) DAYS_OF_WEEK[colIdx] else ""
 
                 val rawNotes = mutableListOf<String>()
+                var skipNextParen = false
                 for (i in 1 until spans.size) {
-                    val clean = spans[i].trim('(', ')', ' ', '\t', '\n')
-                    if (clean.isBlank()) continue
-                    // Skip irrelevant cohort notes if other General notes are present
-                    if (clean.contains("Freshers", ignoreCase = true) ||
-                        clean.contains("BArch", ignoreCase = true) ||
-                        clean.contains("BBA", ignoreCase = true) ||
-                        clean.contains("PG_MCA", ignoreCase = true)
-                    ) {
+                    val trimmed = spans[i].trim()
+                    val isParen = trimmed.startsWith("(") && trimmed.endsWith(")")
+                    val unwrapped = if (isParen && trimmed.length >= 2) {
+                        trimmed.substring(1, trimmed.length - 1).trim()
+                    } else {
+                        trimmed
+                    }
+                    if (unwrapped.isBlank()) continue
+                    if (isParen && skipNextParen) {
+                        skipNextParen = false
                         continue
                     }
-                    if (!rawNotes.contains(clean)) {
+                    // Skip irrelevant cohort notes and their immediate parenthetical qualifiers
+                    if (unwrapped.contains("Freshers", ignoreCase = true) ||
+                        unwrapped.contains("BArch", ignoreCase = true) ||
+                        unwrapped.contains("BBA", ignoreCase = true) ||
+                        unwrapped.contains("PG_MCA", ignoreCase = true)
+                    ) {
+                        skipNextParen = true
+                        continue
+                    }
+                    skipNextParen = false
+                    val clean = unwrapped.replace(GENERAL_SUFFIX_REGEX, "").trim()
+                    if (clean.isNotBlank() && !rawNotes.contains(clean)) {
                         rawNotes.add(clean)
                     }
                 }
