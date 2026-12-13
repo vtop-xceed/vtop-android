@@ -55,7 +55,18 @@ def main():
         day_keys = [(first + timedelta(i)).isoformat() for i in range((last - first).days + 1)]
 
     versions = sorted({v for vs in by_day.values() for v in vs}, key=semver_key)
-    color = {v: PALETTE[i % len(PALETTE)] for i, v in enumerate(versions)}
+    # Cap at len(PALETTE) series so colors never repeat: the newest versions
+    # stay individual and everything older is summed into one "≤x.y.z" series.
+    # Pooling sums the values, it does not drop them: totals are unchanged.
+    if len(versions) > len(PALETTE):
+        pooled = versions[:-(len(PALETTE) - 1)]
+        series = [(f"≤{pooled[-1]}", pooled)] + [(v, [v]) for v in versions[len(pooled):]]
+    else:
+        series = [(v, [v]) for v in versions]
+    color = {label: PALETTE[i] for i, (label, _) in enumerate(series)}
+    legend_rows = max(1, math.ceil(len(series) / 4))
+    height = H + 14 * (legend_rows - 1)
+    mb = MB + 14 * (legend_rows - 1)
 
     totals = [sum(by_day.get(d, {}).values()) for d in day_keys]
     ymax = max(max(totals, default=0), 1)
@@ -64,7 +75,7 @@ def main():
         step += 1
     ymax = step * 4
 
-    plot_w, plot_h = W - ML - MR, H - MT - MB
+    plot_w, plot_h = W - ML - MR, height - MT - mb
     base = MT + plot_h
     span = max(len(day_keys) - 1, 1)
     xs = [ML + (plot_w * i / span if len(day_keys) > 1 else plot_w / 2) for i in range(len(day_keys))]
@@ -74,14 +85,14 @@ def main():
 
     layers = []
     cumul = [0] * len(day_keys)
-    for v in versions:
-        vals = [by_day.get(d, {}).get(v, 0) for d in day_keys]
+    for label, members in series:
+        vals = [sum(by_day.get(d, {}).get(v, 0) for v in members) for d in day_keys]
         top = [c + val for c, val in zip(cumul, vals)]
-        layers.append((v, list(cumul), list(top)))
+        layers.append((label, list(cumul), list(top)))
         cumul = top
 
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img">',
-         f'<rect width="{W}" height="{H}" fill="#000000"/>',
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" viewBox="0 0 {W} {height}" role="img">',
+         f'<rect width="{W}" height="{height}" fill="#000000"/>',
          f'<text x="{ML}" y="18" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#f0f6fc">VTOP++ Android — device-days by version</text>',
          f'<text x="{ML}" y="33" font-family="system-ui,sans-serif" font-size="8.5" fill="#8b949e">opt-in anonymous ping only · device-days, not unique users · UTC · refreshed daily</text>',
          f'<text x="{ML}" y="46" font-family="system-ui,sans-serif" font-size="8.5" fill="#8b949e">all-time: ' + ' · '.join(
@@ -92,10 +103,11 @@ def main():
         s.append(f'<line x1="{ML}" y1="{y:.1f}" x2="{W - MR}" y2="{y:.1f}" stroke="#21262d" stroke-width="1"/>')
         s.append(f'<text x="{ML - 4}" y="{y + 3:.1f}" text-anchor="end" font-family="system-ui,sans-serif" font-size="8" fill="#8b949e">{step * i}</text>')
 
-    for v, bottom, top in layers:
+    for (label, members), (_, bottom, top) in zip(series, layers):
         pts_top = " ".join(f"{x:.1f},{y_at(t):.1f}" for x, t in zip(xs, top))
         pts_bot = " ".join(f"{x:.1f},{y_at(b):.1f}" for x, b in zip(reversed(xs), reversed(bottom)))
-        s.append(f'<polygon points="{pts_top} {pts_bot}" fill="{color[v]}" fill-opacity="0.95"><title>v{esc(v)}</title></polygon>')
+        title = f"{label} ({', '.join(members)})" if len(members) > 1 else f"v{label}"
+        s.append(f'<polygon points="{pts_top} {pts_bot}" fill="{color[label]}" fill-opacity="0.95"><title>{esc(title)}</title></polygon>')
 
     if live and len(day_keys) >= 2:
         top_pts = " ".join(f"{x:.1f},{y_at(t):.1f}" for x, t in zip(xs, layers[-1][2]))
@@ -111,15 +123,16 @@ def main():
         anchor = 'start' if i == 0 else ('end' if i == ticks - 1 else 'middle')
         s.append(f'<text x="{xs[idx]:.1f}" y="{base + 12}" text-anchor="{anchor}" font-family="system-ui,sans-serif" font-size="7.5" fill="#c9d1d9">{day_label(d)}</text>')
 
-    lx = ML
-    for v in versions:
-        s.append(f'<rect x="{lx}" y="{H - 30}" width="9" height="9" fill="{color[v]}" rx="2"/>')
-        s.append(f'<text x="{lx + 13}" y="{H - 22}" font-family="system-ui,sans-serif" font-size="8.5" fill="#f0f6fc">v{esc(v)}</text>')
-        lx += 13 + 8 * len(v) + 22
+    for i, (label, members) in enumerate(series):
+        lx = ML + (i % 4) * (plot_w / 4)
+        ly = height - 30 - 14 * (legend_rows - 1 - i // 4)
+        display = label if len(members) > 1 else f"v{label}"
+        s.append(f'<rect x="{lx:.1f}" y="{ly}" width="9" height="9" fill="{color[label]}" rx="2"/>')
+        s.append(f'<text x="{lx + 13:.1f}" y="{ly + 8}" font-family="system-ui,sans-serif" font-size="8.5" fill="#f0f6fc">{esc(display)}</text>')
 
     gen = (stats.get("generated") or "")[:10]
-    s.append(f'<text x="{W - MR}" y="{H - 6}" text-anchor="end" font-family="system-ui,sans-serif" font-size="7" fill="#6e7681">day with no pings plots as zero · generated {esc(gen)}</text>')
-    s.append(f'<text x="{ML}" y="{H - 6}" font-family="system-ui,sans-serif" font-size="7" fill="#6e7681">window: trailing 30 days, oldest data drops off</text>')
+    s.append(f'<text x="{W - MR}" y="{height - 6}" text-anchor="end" font-family="system-ui,sans-serif" font-size="7" fill="#6e7681">day with no pings plots as zero · generated {esc(gen)}</text>')
+    s.append(f'<text x="{ML}" y="{height - 6}" font-family="system-ui,sans-serif" font-size="7" fill="#6e7681">window: trailing 30 days, oldest data drops off</text>')
     s.append("</svg>")
 
     with open(dst, "w", encoding="utf-8") as f:
