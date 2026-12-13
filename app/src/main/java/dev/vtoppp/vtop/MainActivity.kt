@@ -597,10 +597,7 @@ private fun Root(
                 val lastSectionTitle by homeVm.lastSectionTitle.collectAsStateWithLifecycle()
                 val staleNotice by homeVm.staleNotice.collectAsStateWithLifecycle()
                 val marksNotice by homeVm.marksNotice.collectAsStateWithLifecycle()
-                val isRebuilding by homeVm.isRebuilding.collectAsStateWithLifecycle()
-                val rebuildStep by homeVm.rebuildStep.collectAsStateWithLifecycle()
-                val rebuildProgress by homeVm.rebuildProgress.collectAsStateWithLifecycle()
-                val rebuildLogs by homeVm.rebuildLogs.collectAsStateWithLifecycle()
+                val rebuild by homeVm.rebuildState.collectAsStateWithLifecycle()
                 val loadingAttendanceKeys by homeVm.loadingAttendanceKeys.collectAsStateWithLifecycle()
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -632,10 +629,10 @@ private fun Root(
                         onRefresh = { homeVm.refreshOverview(force = true) },
                         marksNotice = marksNotice,
                         onMarksNoticeShown = { homeVm.consumeMarksNotice() },
-                        isRebuilding = isRebuilding,
-                        rebuildStep = rebuildStep,
-                        rebuildProgress = rebuildProgress,
-                        rebuildLogs = rebuildLogs,
+                        isRebuilding = rebuild.isRebuilding,
+                        rebuildStep = rebuild.step,
+                        rebuildProgress = rebuild.progress,
+                        rebuildLogs = rebuild.logs,
                         onPurgeAndRebuild = { homeVm.purgeAndRebuild() },
                         onEnsureOverview = { homeVm.refreshOverview(force = false) },
                         onRefreshOverview = { homeVm.refreshOverview(force = true) },

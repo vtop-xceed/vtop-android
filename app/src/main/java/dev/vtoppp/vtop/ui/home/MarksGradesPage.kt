@@ -77,7 +77,7 @@ fun MarksGradesPage(
     authorizedId: String,
     onOpenGrades: () -> Unit,
     onRefresh: (String?) -> Unit,
-    marksNotice: String?,
+    marksNotice: Notice?,
     onMarksNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
     onEnsureSemesterMarks: (String) -> Unit = {},
@@ -375,7 +375,7 @@ private data class SemesterPick(
 @Composable
 private fun MarksHeader(
     freshness: Freshness,
-    marksNotice: String?,
+    marksNotice: Notice?,
     onMarksNoticeShown: () -> Unit,
 ) {
     Column {
@@ -419,7 +419,7 @@ private fun MarksHeader(
                 .padding(start = AppDimens.CompactPadding, top = 6.dp, bottom = 6.dp),
         ) {
             Text(
-                text = marksNotice ?: "",
+                text = marksNotice?.message ?: "",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,

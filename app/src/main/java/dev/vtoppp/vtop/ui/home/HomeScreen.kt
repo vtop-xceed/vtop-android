@@ -78,13 +78,13 @@ fun HomeScreen(
     lastSectionTitle: String? = null,
     onRetry: () -> Unit = {},
     pill: PillState = PillState(PillKind.Busy, "Connecting…", pulse = true),
-    staleNotice: String? = null,
+    staleNotice: Notice? = null,
     onStaleNoticeShown: () -> Unit = {},
     onCheckUpdate: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onBridgeRetry: () -> Unit = {},
     onRefresh: () -> Unit = {},
-    marksNotice: String? = null,
+    marksNotice: Notice? = null,
     onMarksNoticeShown: () -> Unit = {},
     currentPalette: AppPalette = AppPalette.Material,
     onPaletteChange: (AppPalette) -> Unit = {},
@@ -281,7 +281,7 @@ fun HomeScreen(
 
         // One shared banner surface: an explicit refresh-failure notice wins
         // over the plain cached-age badge, animating in/out via layout.
-        val bannerText = staleNotice
+        val bannerText = staleNotice?.message
             ?: (state as? HomeUiState.SectionReady)?.takeIf { it.fromCache }?.let {
                 "cached · ${it.cacheAge ?: "offline copy"}"
             }

@@ -159,7 +159,7 @@ fun MainDashboardScreen(
         onSignOut: () -> Unit = {},
         onBridgeRetry: () -> Unit = {},
         onRefresh: () -> Unit = {},
-        marksNotice: String? = null,
+        marksNotice: Notice? = null,
         onMarksNoticeShown: () -> Unit = {},
         currentPalette: AppPalette = AppPalette.Material,
         onPaletteChange: (AppPalette) -> Unit = {},

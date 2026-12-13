@@ -50,6 +50,19 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class MenuItem(val label: String, val endpoint: String, val section: String)
 
+/** One-shot banner payload; [id] keeps equal consecutive messages from conflating in StateFlow. */
+@Immutable
+data class Notice(val id: Long, val message: String)
+
+/** Purge-and-rebuild progress as one atomic state instead of four racing flows. */
+@Immutable
+data class RebuildUiState(
+    val isRebuilding: Boolean = false,
+    val step: String = "",
+    val progress: Float = 0f,
+    val logs: List<String> = emptyList(),
+)
+
 sealed interface HomeUiState {
     data object Idle : HomeUiState
     data object Loading : HomeUiState
@@ -86,17 +99,8 @@ class HomeViewModel(
     private val _lastSectionTitle = MutableStateFlow<String?>(null)
     val lastSectionTitle: StateFlow<String?> = _lastSectionTitle.asStateFlow()
 
-    private val _isRebuilding = MutableStateFlow(false)
-    val isRebuilding: StateFlow<Boolean> = _isRebuilding.asStateFlow()
-
-    private val _rebuildStep = MutableStateFlow("")
-    val rebuildStep: StateFlow<String> = _rebuildStep.asStateFlow()
-
-    private val _rebuildProgress = MutableStateFlow(0f)
-    val rebuildProgress: StateFlow<Float> = _rebuildProgress.asStateFlow()
-
-    private val _rebuildLogs = MutableStateFlow<List<String>>(emptyList())
-    val rebuildLogs: StateFlow<List<String>> = _rebuildLogs.asStateFlow()
+    private val _rebuildState = MutableStateFlow(RebuildUiState())
+    val rebuildState: StateFlow<RebuildUiState> = _rebuildState.asStateFlow()
 
     private val _loadingAttendanceKeys = MutableStateFlow<Set<String>>(emptySet())
     val loadingAttendanceKeys: StateFlow<Set<String>> = _loadingAttendanceKeys.asStateFlow()
@@ -205,7 +209,7 @@ class HomeViewModel(
 
     private fun appendLog(msg: String) {
         val time = LocalTime.now().format(LOG_TIME_FORMATTER)
-        _rebuildLogs.update { it + "[$time] $msg" }
+        _rebuildState.update { it.copy(logs = (it.logs + "[$time] $msg").takeLast(200)) }
     }
 
     private suspend fun <T> withPortalGate(block: suspend () -> T): T =
@@ -634,18 +638,18 @@ class HomeViewModel(
         if (!isOnline()) {
             AppLog.d("Aborted rebuild: offline — cached data preserved")
             appendLog("Aborted rebuild: offline — cached data preserved")
-            _rebuildStep.value = "Offline — cached data preserved"
+            _rebuildState.update { it.copy(step = "Offline — cached data preserved") }
             return
         }
         if (!syncInProgress.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
-            _isRebuilding.value = true
-            _rebuildLogs.value = emptyList()
-            _rebuildProgress.value = 0.05f
+            _rebuildState.update { it.copy(isRebuilding = true) }
+            _rebuildState.update { it.copy(logs = emptyList()) }
+            _rebuildState.update { it.copy(progress = 0.05f) }
             UserDatabase.setSyncing(true)
             try {
                 if (!isInitialStartup) {
-                    _rebuildStep.value = "Probing VTOP connection..."
+                    _rebuildState.update { it.copy(step = "Probing VTOP connection...") }
                     appendLog("Probing VTOP connection before purge...")
                     val probeResult = client.fetchSection("examinations/examGradeView/StudentGradeHistory")
                     if (probeResult.isFailure) {
@@ -653,12 +657,12 @@ class HomeViewModel(
                         val msg = "Aborted rebuild: probe failed (${err?.message ?: "error"}) — cached data preserved"
                         AppLog.d(msg)
                         appendLog(msg)
-                        _rebuildStep.value = "Probe failed — cached data preserved"
+                        _rebuildState.update { it.copy(step = "Probe failed — cached data preserved") }
                         return@launch
                     }
                     val probedGradeHtml = probeResult.getOrNull()
 
-                    _rebuildStep.value = "Purging local database..."
+                    _rebuildState.update { it.copy(step = "Purging local database...") }
                     appendLog("Purging local SQLite database and session cache...")
                     SessionCache.clear()
                     UserDatabase.purgeDatabase(authorizedId)
@@ -671,12 +675,12 @@ class HomeViewModel(
                         appendLog("Saved probed grade history & profile")
                     }
                 } else {
-                    _rebuildStep.value = "Building initial database..."
+                    _rebuildState.update { it.copy(step = "Building initial database...") }
                     appendLog("Initial setup: building local database for $authorizedId")
                 }
 
-                _rebuildProgress.value = 0.15f
-                _rebuildStep.value = "Fetching Grade History & Profile..."
+                _rebuildState.update { it.copy(progress = 0.15f) }
+                _rebuildState.update { it.copy(step = "Fetching Grade History & Profile...") }
                 appendLog("Requesting StudentGradeHistory & Profile...")
                 val profileOk = fetchProfileAndGrades(fetchGrades = isInitialStartup, log = ::appendLog)
                 if (!profileOk && !isOnline()) {
@@ -685,8 +689,8 @@ class HomeViewModel(
                 }
                 if (!isOnline()) return@launch
 
-                _rebuildProgress.value = 0.25f
-                _rebuildStep.value = "Discovering attended semesters..."
+                _rebuildState.update { it.copy(progress = 0.25f) }
+                _rebuildState.update { it.copy(step = "Discovering attended semesters...") }
                 appendLog("Resolving attended semesters list...")
                 val attendedSemesters = resolveAttendedSemesters()
                 if (attendedSemesters.isEmpty() && !isOnline()) {
@@ -698,8 +702,8 @@ class HomeViewModel(
                         "Found ${attendedSemesters.size} semesters: ${attendedSemesters.joinToString { it.first }}"
                 )
 
-                _rebuildProgress.value = 0.35f
-                _rebuildStep.value = "Syncing Academic Calendar & Exams..."
+                _rebuildState.update { it.copy(progress = 0.35f) }
+                _rebuildState.update { it.copy(step = "Syncing Academic Calendar & Exams...") }
                 appendLog("Discovering and syncing latest academic calendar...")
                 val calOk = fetchCalendarFromVtop(::appendLog)
                 if (!calOk && !isOnline()) {
@@ -720,7 +724,7 @@ class HomeViewModel(
                     val baseProgress = 0.35f + (index * semFraction)
                     val cleanSemName = semName.substringBefore(" - ")
 
-                    _rebuildStep.value = "Caching $cleanSemName (Attendance, Timetable, Marks)..."
+                    _rebuildState.update { it.copy(step = "Caching $cleanSemName (Attendance, Timetable, Marks)...") }
                     appendLog("[$semId] Syncing attendance, timetable & marks...")
                     val doneInSem = AtomicInteger(0)
                     fun bumpProgress() {
@@ -729,7 +733,7 @@ class HomeViewModel(
                             2 -> 0.70f
                             else -> 1.0f
                         }
-                        _rebuildProgress.update { maxOf(it, baseProgress + (semFraction * stepFraction)) }
+                        _rebuildState.update { it.copy(progress = maxOf(it.progress, baseProgress + (semFraction * stepFraction))) }
                     }
                     val (attOk, ttOk, marksOk) = coroutineScope {
                         val attDef = async {
@@ -749,17 +753,17 @@ class HomeViewModel(
                     if ((!attOk || !ttOk || !marksOk) && !isOnline()) break
                 }
 
-                _rebuildProgress.value = 1.0f
-                _rebuildStep.value = "Rebuild complete!"
+                _rebuildState.update { it.copy(progress = 1.0f) }
+                _rebuildState.update { it.copy(step = "Rebuild complete!") }
                 appendLog("Database rebuild finished successfully")
                 delay(500)
             } catch (t: Throwable) {
                 AppLog.d("purgeAndRebuild error: ${t.javaClass.simpleName}")
                 appendLog("Error during rebuild: ${t.message ?: t.javaClass.simpleName}")
-                _rebuildStep.value = "Rebuild finished with error"
+                _rebuildState.update { it.copy(step = "Rebuild finished with error") }
                 delay(1000)
             } finally {
-                _isRebuilding.value = false
+                _rebuildState.update { it.copy(isRebuilding = false) }
                 if (activeTasks.isEmpty()) UserDatabase.setSyncing(false)
                 syncInProgress.set(false)
             }
@@ -773,10 +777,10 @@ class HomeViewModel(
         lastUpdatedMs: () -> Long = { 0L },
         block: suspend () -> Boolean,
     ) {
-        if (_isRebuilding.value) return
+        if (_rebuildState.value.isRebuilding) return
         if (!isOnline()) {
             if (force && key.startsWith("marks_")) {
-                _marksNotice.value = "Offline — showing cached copy"
+                _marksNotice.value = nextNotice("Offline — showing cached copy")
             }
             return
         }
@@ -803,7 +807,7 @@ class HomeViewModel(
                 AppLog.d("lazySync[$key] failed: ${t.javaClass.simpleName}")
             } finally {
                 activeTasks.remove(key)
-                if (activeTasks.isEmpty() && !_isRebuilding.value) {
+                if (activeTasks.isEmpty() && !_rebuildState.value.isRebuilding) {
                     UserDatabase.setSyncing(false)
                 }
             }
@@ -1038,7 +1042,7 @@ class HomeViewModel(
             try {
                 val profileOk = fetchProfileAndGrades()
                 if (!profileOk && hasCachedData) {
-                    if (force) _marksNotice.value = "VTOP unreachable — showing cached copy"
+                    if (force) _marksNotice.value = nextNotice("VTOP unreachable — showing cached copy")
                     return@launchLazy false
                 }
                 var attended = UserDatabase.semestersFlow.value
@@ -1072,14 +1076,14 @@ class HomeViewModel(
                     }.forEach { it.await() }
                 }
                 if (anyMarksFailed.get() && hasCachedData) {
-                    if (force) _marksNotice.value = "VTOP unreachable — showing cached copy"
+                    if (force) _marksNotice.value = nextNotice("VTOP unreachable — showing cached copy")
                     return@launchLazy false
                 }
                 val hasAnyNow = hasCachedData ||
                     UserDatabase.gradeHistoryFlow.value.any { it.regNo == authorizedId } ||
                     UserDatabase.marksFlow.value.any { it.regNo == authorizedId }
                 if (!hasAnyNow) {
-                    _marksNotice.value = "VTOP unreachable — no data cached yet"
+                    _marksNotice.value = nextNotice("VTOP unreachable — no data cached yet")
                     false
                 } else {
                     _marksNotice.value = null
@@ -1093,9 +1097,9 @@ class HomeViewModel(
                     UserDatabase.gradeHistoryFlow.value.any { it.regNo == authorizedId } ||
                     UserDatabase.marksFlow.value.any { it.regNo == authorizedId }
                 _marksNotice.value = if (hasCached) {
-                    if (force) "VTOP unreachable — showing cached copy" else null
+                    if (force) nextNotice("VTOP unreachable — showing cached copy") else null
                 } else {
-                    "VTOP unreachable — no data cached yet"
+                    nextNotice("VTOP unreachable — no data cached yet")
                 }
                 false
             }
@@ -1158,7 +1162,7 @@ class HomeViewModel(
                         withContext(Dispatchers.Main) {
                             if (generation == openGeneration) {
                                 if (hasCached) {
-                                    _staleNotice.value = "Offline — showing the cached copy"
+                                    _staleNotice.value = nextNotice("Offline — showing the cached copy")
                                 } else {
                                     _state.value = HomeUiState.Failure(VtopError.Network, item)
                                 }
@@ -1230,7 +1234,7 @@ class HomeViewModel(
     private fun refreshFailure(error: Throwable, item: MenuItem, hasCached: Boolean): HomeUiState? {
         val err = error as? VtopError ?: VtopError.Unknown(error.message ?: "unknown")
         if (hasCached) {
-            _staleNotice.value = failureMessage(err)
+            _staleNotice.value = nextNotice(failureMessage(err))
             return null
         }
         return HomeUiState.Failure(error = err, item = item)
@@ -1250,13 +1254,16 @@ class HomeViewModel(
         _staleNotice.value = null
     }
 
+    private val noticeSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    private fun nextNotice(message: String) = Notice(noticeSeq.incrementAndGet(), message)
+
     /** Fired when a background refresh failed but the on-screen cache stays. */
-    private val _staleNotice = MutableStateFlow<String?>(null)
-    val staleNotice: StateFlow<String?> = _staleNotice.asStateFlow()
+    private val _staleNotice = MutableStateFlow<Notice?>(null)
+    val staleNotice: StateFlow<Notice?> = _staleNotice.asStateFlow()
 
     /** Marks & Grades refresh outcome; rendered as an inline banner on the page. */
-    private val _marksNotice = MutableStateFlow<String?>(null)
-    val marksNotice: StateFlow<String?> = _marksNotice.asStateFlow()
+    private val _marksNotice = MutableStateFlow<Notice?>(null)
+    val marksNotice: StateFlow<Notice?> = _marksNotice.asStateFlow()
 
     fun consumeStaleNotice() {
         _staleNotice.value = null

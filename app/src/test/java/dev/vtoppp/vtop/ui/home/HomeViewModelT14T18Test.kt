@@ -141,7 +141,7 @@ class HomeViewModelT14T18Test {
             isOnline = { false },
         )
         // Does not enter isRebuilding on offline init
-        assertTrue(!vm.isRebuilding.value)
+        assertTrue(!vm.rebuildState.value.isRebuilding)
 
         // refresh methods fail-fast without network calls
         vm.refreshOverview(force = true)
@@ -149,8 +149,8 @@ class HomeViewModelT14T18Test {
         vm.refreshCalendar(force = true)
         vm.loadAttendanceDetails("BL20262701", "CSE1001", "LT", "CSE1001")
 
-        assertTrue(!vm.isRebuilding.value)
-        assertEquals("Offline — showing cached copy", vm.marksNotice.value)
+        assertTrue(!vm.rebuildState.value.isRebuilding)
+        assertEquals("Offline — showing cached copy", vm.marksNotice.value?.message)
     }
 
     @Test
@@ -192,7 +192,7 @@ class HomeViewModelT14T18Test {
         assertTrue("Expected SectionReady state, got $state", state is HomeUiState.SectionReady)
         val ready = state as HomeUiState.SectionReady
         assertTrue(ready.fromCache)
-        assertEquals("Offline — showing the cached copy", vm.staleNotice.value)
+        assertEquals("Offline — showing the cached copy", vm.staleNotice.value?.message)
     }
 
     @Test
@@ -206,8 +206,8 @@ class HomeViewModelT14T18Test {
         vm.purgeAndRebuild(isInitialStartup = false)
         // Cache is preserved and not cleared
         assertEquals("test_data_to_preserve", SessionCache.load("test_key_preserve")?.first)
-        assertEquals("Offline — cached data preserved", vm.rebuildStep.value)
-        assertTrue(!vm.isRebuilding.value)
+        assertEquals("Offline — cached data preserved", vm.rebuildState.value.step)
+        assertTrue(!vm.rebuildState.value.isRebuilding)
     }
 
     @Test
@@ -219,7 +219,7 @@ class HomeViewModelT14T18Test {
         )
         vm.onSessionReady()
         assertNull(vm.staleNotice.value)
-        assertNull(vm.marksNotice.value)
+        assertNull(vm.marksNotice.value?.message)
     }
 
     @Test
