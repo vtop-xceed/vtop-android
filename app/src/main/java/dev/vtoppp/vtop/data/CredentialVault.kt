@@ -196,7 +196,7 @@ internal fun guardedBootstrap(
             return VaultBoot(openEncrypted(), BootOutcome.OPENED)
         } catch (e: Exception) {
             lastFailure = e
-            log("vault: vtop_creds open attempt ${attempt + 1}/$attempts failed (${e.javaClass.simpleName})")
+            log("vault: vtop_creds open attempt ${attempt + 1}/$attempts failed (${e.javaClass.simpleName}: ${e.message?.take(160)})")
             sleep(50L * (attempt + 1))
         }
     }

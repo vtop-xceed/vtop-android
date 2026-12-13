@@ -213,7 +213,16 @@ internal class SecureSharedPreferences internal constructor(
 
     companion object {
         /** Alias security-crypto used by default; reused so existing keystore keys survive. */
-        const val DEFAULT_ALIAS = "_androidx_security_crypto_master_key_"
+        const val DEFAULT_ALIAS = "_androidx_security_master_key_"
+
+        private const val FORMAT_MARKER_KEY = "__vtop_secure_format__"
+        private const val FORMAT_MARKER_VALUE = "2"
+        private val SECURE_KEY_REGEX = Regex("^[0-9a-f]{64}$")
+
+        private val TINK_METADATA_KEYS = setOf(
+            "__androidx_security_crypto_encrypted_prefs_key_keyset__",
+            "__androidx_security_crypto_encrypted_prefs_value_keyset__",
+        )
 
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
@@ -225,22 +234,61 @@ internal class SecureSharedPreferences internal constructor(
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val keyExisted = keyStore.containsAlias(masterKeyAlias)
             val key = getOrCreateKey(masterKeyAlias, keyStore)
-            val legacyFile = File(appContext.filesDir.parentFile, "shared_prefs/$name.xml")
-            if (legacyFile.exists()) {
-                try {
-                    migrateLegacy(appContext, name, masterKeyAlias, key)
-                } catch (e: Exception) {
-                    // A just-created key can never decrypt a pre-existing legacy
-                    // file: those blobs are provably unrecoverable (same test the
-                    // guarded bootstraps use before resetting), so discard them
-                    // instead of wedging every boot into the fallback store.
-                    if (keyExisted) throw e
-                    AppLog.d("secure-prefs: legacy store '$name' undecryptable under a fresh key - discarding")
-                    appContext.deleteSharedPreferences(name)
+            val delegate = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val hasMarker = delegate.getString(FORMAT_MARKER_KEY, null) == FORMAT_MARKER_VALUE
+            // ponytail: stores written before the marker existed (first migration release)
+            // are recognized by their hashed keys instead of being re-migrated forever.
+            val candidateKeys = delegate.all.keys - TINK_METADATA_KEYS - FORMAT_MARKER_KEY
+            val looksSecure = candidateKeys.isNotEmpty() &&
+                candidateKeys.all { SECURE_KEY_REGEX.matches(it) }
+            if (looksSecure && delegate.all.keys.any { it in TINK_METADATA_KEYS }) {
+                // Adopt a store written before the marker existed: drop the
+                // legacy library's Tink keyset metadata that shares the file.
+                // ponytail: editor.apply { } would resolve to the scope function and never flush.
+                val dropTink = delegate.edit()
+                for (tinkKey in TINK_METADATA_KEYS) dropTink.remove(tinkKey)
+                dropTink.apply()
+            }
+            if (!hasMarker && !looksSecure) {
+                val legacyFile = File(appContext.filesDir.parentFile, "shared_prefs/$name.xml")
+                if (legacyFile.exists()) {
+                    try {
+                        val entries = readLegacyEntries(appContext, name, masterKeyAlias)
+                        appContext.deleteSharedPreferences(name)
+                        val fresh = SecureSharedPreferences(
+                            appContext.getSharedPreferences(name, Context.MODE_PRIVATE),
+                            key,
+                        )
+                        val migrationEditor = fresh.edit()
+                        for ((entryKey, value) in entries) {
+                            when (value) {
+                                is String -> migrationEditor.putString(entryKey, value)
+                                is Int -> migrationEditor.putInt(entryKey, value)
+                                is Long -> migrationEditor.putLong(entryKey, value)
+                                is Boolean -> migrationEditor.putBoolean(entryKey, value)
+                                is Float -> migrationEditor.putFloat(entryKey, value)
+                                is Set<*> -> migrationEditor.putStringSet(entryKey, value.filterIsInstance<String>().toMutableSet())
+                            }
+                        }
+                        migrationEditor.apply()
+                        AppLog.d("secure-prefs: migrated legacy store '$name' (${entries.size} entries)")
+                    } catch (e: Exception) {
+                        // A just-created key can never decrypt a pre-existing legacy
+                        // file: those blobs are provably unrecoverable (same test the
+                        // guarded bootstraps use before resetting), so discard them
+                        // instead of wedging every boot into the fallback store.
+                        if (keyExisted) throw e
+                        AppLog.d("secure-prefs: legacy store '$name' undecryptable under a fresh key - discarding")
+                        appContext.deleteSharedPreferences(name)
+                    }
                 }
             }
-            val delegate = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
-            return SecureSharedPreferences(delegate, key)
+            appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+                .edit()
+                .putString(FORMAT_MARKER_KEY, FORMAT_MARKER_VALUE)
+                .apply()
+            val readyDelegate = appContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+            return SecureSharedPreferences(readyDelegate, key)
         }
 
         private fun getOrCreateKey(alias: String, keyStore: KeyStore): SecretKey {
@@ -265,19 +313,16 @@ internal class SecureSharedPreferences internal constructor(
         }
 
         /**
-         * One-shot copy from a legacy EncryptedSharedPreferences file into the new
-         * format, then the legacy file is deleted. Throws when the legacy store
-         * exists but cannot be decrypted, preserving the guarded-bootstrap
-         * reset/fallback semantics of the callers.
+         * One-shot read of a legacy EncryptedSharedPreferences file. Throws when
+         * the file exists but cannot be decrypted, preserving the
+         * guarded-bootstrap reset/fallback semantics of the callers. The caller
+         * deletes the legacy file and writes [entries] in the new format.
          */
-        private fun migrateLegacy(
+        private fun readLegacyEntries(
             context: Context,
             name: String,
             masterKeyAlias: String,
-            key: SecretKey,
-        ) {
-            val file = File(context.filesDir.parentFile, "shared_prefs/$name.xml")
-            if (!file.exists()) return
+        ): Map<String, Any?> {
             val legacy = EncryptedSharedPreferences.create(
                 context,
                 name,
@@ -287,29 +332,9 @@ internal class SecureSharedPreferences internal constructor(
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
             )
-            val all = legacy.all
-            if (all.isEmpty()) return
-            val migrated = all.filterValues {
+            return legacy.all.filterValues {
                 it is String || it is Int || it is Long || it is Boolean || it is Float || it is Set<*>
             }
-            context.deleteSharedPreferences(name)
-            val fresh = SecureSharedPreferences(
-                context.getSharedPreferences(name, Context.MODE_PRIVATE),
-                key,
-            )
-            fresh.edit().apply {
-                for ((entryKey, value) in migrated) {
-                    when (value) {
-                        is String -> putString(entryKey, value)
-                        is Int -> putInt(entryKey, value)
-                        is Long -> putLong(entryKey, value)
-                        is Boolean -> putBoolean(entryKey, value)
-                        is Float -> putFloat(entryKey, value)
-                        is Set<*> -> putStringSet(entryKey, value.filterIsInstance<String>().toMutableSet())
-                    }
-                }
-            }
-            AppLog.d("secure-prefs: migrated legacy store '$name' (${migrated.size} entries)")
         }
 
         private fun hashKey(key: String): String {

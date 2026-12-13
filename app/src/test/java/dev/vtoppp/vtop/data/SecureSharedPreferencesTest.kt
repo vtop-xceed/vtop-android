@@ -8,6 +8,17 @@ import org.junit.Test
 
 class SecureSharedPreferencesTest {
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun defaultAliasMatchesLegacyLibraryAlias() {
+        // Pin against typos: a wrong alias makes legacy stores look keyless and
+        // the migration discards them (caught on device 2026-12-14).
+        assertEquals(
+            androidx.security.crypto.MasterKey.DEFAULT_MASTER_KEY_ALIAS,
+            SecureSharedPreferences.DEFAULT_ALIAS,
+        )
+    }
+
     private class FakeDelegate : SharedPreferences {
         val map = LinkedHashMap<String, Any?>()
 
