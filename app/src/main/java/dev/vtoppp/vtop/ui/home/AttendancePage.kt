@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.AttendanceEntry
 import dev.vtoppp.vtop.data.AttendanceSession
@@ -240,20 +241,14 @@ private fun AttendanceDetailCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (entry.slot.isNotBlank()) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ) {
-                                Text(
-                                    text = entry.slot,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            AppChip(
+                                text = entry.slot,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                paddingHorizontal = 5.dp,
+                            )
                         }
                     }
                     Text(
@@ -435,32 +430,25 @@ private fun ClassHistoryRow(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (session.slot.isNotBlank()) {
-                Surface(
+                AppChip(
+                    text = session.slot,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     shape = MaterialTheme.shapes.extraSmall,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                ) {
-                    Text(
-                        text = session.slot,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                    )
-                }
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    paddingHorizontal = 4.dp,
+                    paddingVertical = 1.dp,
+                )
             }
         }
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = statusTone.container,
-        ) {
-            Text(
-                text = session.status,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                fontWeight = FontWeight.Bold,
-                color = statusTone.content,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            )
-        }
+        AppChip(
+            text = session.status,
+            containerColor = statusTone.container,
+            contentColor = statusTone.content,
+            fontWeight = FontWeight.Bold,
+            paddingHorizontal = 7.dp,
+        )
     }
 }
 

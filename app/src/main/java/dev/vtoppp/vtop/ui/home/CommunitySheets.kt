@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.GitHubCommunityClient
 import dev.vtoppp.vtop.data.GitHubContributor
@@ -247,17 +248,13 @@ private fun IssueRow(issue: GitHubIssue, onClick: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     issue.labels.take(3).forEach { label ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                        AppChip(
+                            text = label,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = null,
+                            fontWeight = FontWeight.Normal,
+                        )
                     }
                 }
             }

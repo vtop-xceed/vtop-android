@@ -69,6 +69,7 @@ import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppDivider
 import dev.vtoppp.vtop.ui.theme.LiveBadge
 import dev.vtoppp.vtop.ui.theme.pagerDeckLayer
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.ui.theme.rememberPagerIsCenter
 import dev.vtoppp.vtop.ui.theme.AppModalBottomSheet
 import dev.vtoppp.vtop.ui.theme.AppPageHeader
@@ -89,17 +90,19 @@ private val MONTH_SHORT_UPPER_FORMATTER = DateTimeFormatter.ofPattern("MMM", Loc
 private val MONTH_YEAR_FORMATTER = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
 
 @Composable
-internal fun CategoryPill(category: String) {
+internal fun CategoryPill(category: String, modifier: Modifier = Modifier) {
     val (pillBg, pillFg) = categoryColors(category)
-    Surface(shape = MaterialTheme.shapes.small, color = pillBg) {
-        Text(
-            text = CalendarAgenda.humanCategory(category),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = pillFg,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
+    AppChip(
+        text = CalendarAgenda.humanCategory(category),
+        containerColor = pillBg,
+        contentColor = pillFg,
+        modifier = modifier,
+        fontSize = null,
+        fontWeight = FontWeight.Bold,
+        paddingHorizontal = 8.dp,
+        paddingVertical = 4.dp,
+        maxLines = Int.MAX_VALUE,
+    )
 }
 
 /** One place decides every category colour: tile fills, dots, pills and legend. */
@@ -210,76 +213,19 @@ internal fun UpcomingCarouselSection(
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.ScreenHorizontal, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Upcoming",
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable { onOpenUpcoming() }
-                    .padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
-            )
-
-            Spacer(Modifier.weight(1f))
-
-            Surface(
-                onClick = onOpenUpcoming,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "↗",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
+        DeckSectionHeader(
+            title = "Upcoming",
+            onOpen = onOpenUpcoming,
+        )
 
         Spacer(Modifier.height(10.dp))
 
         if (upcomingItems.isEmpty()) {
-            Surface(
+            DeckEmptyCard(
+                title = "No upcoming exams or events",
+                body = "Pull down to sync latest schedule when online",
                 onClick = onOpenUpcoming,
-                shape = MaterialTheme.shapes.largeIncreased,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppDimens.ScreenHorizontal)
-                    .height(96.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = AppDimens.CardPadding, vertical = AppDimens.CompactPadding),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "No upcoming exams or events",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Pull down to sync latest schedule when online",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            )
         } else {
             HorizontalPager(
                 state = pagerState,
@@ -416,35 +362,20 @@ private fun UpcomingExamCardContent(
                         LiveBadge()
                     }
                     item.isNextClosest -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        AppChip(
+                            text = countdownLabel,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                            contentColor = MaterialTheme.colorScheme.primary,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                        ) {
-                            Text(
-                                text = countdownLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                maxLines = 1,
-                            )
-                        }
+                        )
                     }
                     else -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                        ) {
-                            Text(
-                                text = countdownLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                maxLines = 1,
-                            )
-                        }
+                        AppChip(
+                            text = countdownLabel,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
 
@@ -639,20 +570,12 @@ private fun UpcomingCalendarCardContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (item.isNextExamFallback) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                    AppChip(
+                        text = daysLabel,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
+                        contentColor = MaterialTheme.colorScheme.primary,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                    ) {
-                        Text(
-                            text = daysLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            maxLines = 1,
-                        )
-                    }
+                    )
                 } else {
                     Text(
                         text = daysLabel,
@@ -1097,32 +1020,21 @@ internal fun UpcomingExamsPage(
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                             if (isNext && daysUntil >= 0L) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.small,
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                ) {
-                                                    Text(
-                                                        text = compactCountdownLabel(daysUntil),
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    )
-                                                }
+                                                AppChip(
+                                                    text = compactCountdownLabel(daysUntil),
+                                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                )
                                             }
                                             if (e.examType.isNotBlank()) {
-                                                Surface(
-                                                    shape = MaterialTheme.shapes.small,
-                                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                                ) {
-                                                    Text(
-                                                        text = e.examType,
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                                    )
-                                                }
+                                                AppChip(
+                                                    text = e.examType,
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    paddingHorizontal = 5.dp,
+                                                )
                                             }
                                             if (e.slot.isNotBlank()) {
                                                 Text(

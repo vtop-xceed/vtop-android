@@ -38,11 +38,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -234,6 +238,36 @@ fun AppSectionLabel(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
+}
+
+/** Small tonal label pill. Defaults match the common countdown/badge chips; pass only deviations. */
+@Composable
+fun AppChip(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    border: BorderStroke? = null,
+    shape: Shape = MaterialTheme.shapes.small,
+    baseStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    fontSize: TextUnit? = 10.sp,
+    fontWeight: FontWeight = FontWeight.ExtraBold,
+    paddingHorizontal: androidx.compose.ui.unit.Dp = 6.dp,
+    paddingVertical: androidx.compose.ui.unit.Dp = 2.dp,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+) {
+    Surface(shape = shape, color = containerColor, border = border, modifier = modifier) {
+        Text(
+            text = text,
+            style = if (fontSize != null) baseStyle.copy(fontSize = fontSize) else baseStyle,
+            fontWeight = fontWeight,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = paddingHorizontal, vertical = paddingVertical),
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+    }
 }
 
 /** Pulsing-context LIVE chip shared by attendance and upcoming-exam cards. */

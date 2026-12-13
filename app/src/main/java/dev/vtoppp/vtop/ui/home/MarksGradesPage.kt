@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.GradeHistoryEntry
 import dev.vtoppp.vtop.data.MarkEntry
@@ -511,18 +512,15 @@ private fun HeroCard(
                     enter = fadeIn(tween(Motion.Quick)) + scaleIn(tween(Motion.Content)),
                     exit = fadeOut(tween(Motion.Fast)) + scaleOut(tween(Motion.Fast)),
                 ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                    ) {
-                        Text(
-                            text = "$fCount F",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
-                    }
+                    AppChip(
+                        text = "$fCount F",
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        baseStyle = MaterialTheme.typography.labelMedium,
+                        fontSize = null,
+                        paddingHorizontal = 10.dp,
+                        paddingVertical = 3.dp,
+                    )
                 }
             }
             Text(
@@ -552,18 +550,14 @@ private fun HeroCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 pills.forEach { (g, count) ->
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = gradeContainer(g),
-                    ) {
-                        Text(
-                            text = "${gradeLabel(g)} $count",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = gradeOnContainer(g),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
+                    AppChip(
+                        text = "${gradeLabel(g)} $count",
+                        containerColor = gradeContainer(g),
+                        contentColor = gradeOnContainer(g),
+                        fontSize = null,
+                        paddingHorizontal = 8.dp,
+                        paddingVertical = 4.dp,
+                    )
                 }
             }
         }

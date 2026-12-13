@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.LiveBadge
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.ui.theme.pagerDeckLayer
 import dev.vtoppp.vtop.ui.theme.rememberPagerIsCenter
 import dev.vtoppp.vtop.ui.theme.AttendanceGreen
@@ -71,93 +72,20 @@ internal fun AttendanceSection(
     Column(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        // Attendance Header with arrow ↗ on far right inside a circle
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppDimens.ScreenHorizontal, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
-                modifier = Modifier.clickable { onOpenAttendance() },
-            ) {
-                Text(
-                    text = "Attendance",
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (subjects.isNotEmpty()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1}/${subjects.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            Surface(
-                onClick = onOpenAttendance,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "↗",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
+        DeckSectionHeader(
+            title = "Attendance",
+            onOpen = onOpenAttendance,
+            countText = if (subjects.isNotEmpty()) "${pagerState.currentPage + 1}/${subjects.size}" else null,
+        )
 
         Spacer(Modifier.height(10.dp))
 
         if (subjects.isEmpty()) {
-            Surface(
+            DeckEmptyCard(
+                title = "No attendance cached yet",
+                body = "Sync when online to load attendance",
                 onClick = onOpenAttendance,
-                shape = MaterialTheme.shapes.largeIncreased,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = AppDimens.ScreenHorizontal)
-                    .height(96.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = AppDimens.CardPadding, vertical = AppDimens.CompactPadding),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "No attendance cached yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Sync when online to load attendance",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            )
         } else {
             // Horizontal Pager with Card Deck Layering (matching Timeline carousel effect)
             HorizontalPager(
@@ -266,21 +194,13 @@ internal fun AttendanceSection(
                                         LiveBadge()
                                     }
                                     subject.isNext -> {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                        AppChip(
+                                            text = if (subject.todayStartTime.isNotBlank()) "NEXT · ${subject.todayStartTime}" else "NEXT",
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                            contentColor = MaterialTheme.colorScheme.primary,
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                                        ) {
-                                            Text(
-                                                text = if (subject.todayStartTime.isNotBlank()) "NEXT · ${subject.todayStartTime}" else "NEXT",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                            fontSize = 9.sp,
+                                        )
                                     }
                                     subject.isToday -> {
                                         val statusLabel = when {
@@ -288,35 +208,24 @@ internal fun AttendanceSection(
                                             subject.todayStartTime.isNotBlank() -> "${subject.todaySlot.ifBlank { "TODAY" }} · ${subject.todayStartTime}"
                                             else -> subject.todaySlot.ifBlank { "TODAY" }
                                         }
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                                        AppChip(
+                                            text = statusLabel,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-                                        ) {
-                                            Text(
-                                                text = statusLabel,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                     }
                                     else -> {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f),
-                                        ) {
-                                            Text(
-                                                text = "NOT TODAY",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                                                fontWeight = FontWeight.Medium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                            )
-                                        }
+                                        AppChip(
+                                            text = "NOT TODAY",
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f),
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            fontSize = 8.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            paddingHorizontal = 5.dp,
+                                        )
                                     }
                                 }
                             }

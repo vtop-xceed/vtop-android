@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.data.SemesterAttended
 import dev.vtoppp.vtop.data.TimetableEntry
 import dev.vtoppp.vtop.data.UserDatabase
@@ -196,32 +197,23 @@ internal fun TimetableDetailsPage(
                                     modifier = Modifier.widthIn(max = 130.dp),
                                 ) {
                                     if (course.slots.isNotBlank()) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        ) {
-                                            Text(
-                                                text = course.slots,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                maxLines = 1,
-                                            )
-                                        }
+                                        AppChip(
+                                            text = course.slots,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
                                     }
                                     if (course.venue.isNotBlank()) {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        ) {
-                                            Text(
-                                                text = course.venue,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.outline,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                                maxLines = 1,
-                                            )
-                                        }
+                                        AppChip(
+                                            text = course.venue,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            contentColor = MaterialTheme.colorScheme.outline,
+                                            fontSize = 8.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            paddingHorizontal = 5.dp,
+                                        )
                                     }
                                 }
                             }
