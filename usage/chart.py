@@ -17,7 +17,9 @@ from datetime import date, timedelta
 W, H = 720, 330
 ML, MR, MT, MB = 36, 14, 64, 66
 
-PALETTE = ["#c62828", "#1565c0", "#2e7d32", "#e65100", "#6a1b9a", "#00695c", "#4e342e", "#ad1457"]
+# GitHub dark-theme functional colors (attention, accent, danger, teal scale,
+# severe, done, success, sponsors), ordered so stacked neighbors differ in hue.
+PALETTE = ["#d29922", "#58a6ff", "#f85149", "#39c5cf", "#db6d28", "#bc8cff", "#3fb950", "#f778ba"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
