@@ -1,12 +1,17 @@
 package dev.vtoppp.vtop.ui.home
 
-import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -15,7 +20,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,13 +36,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -47,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -55,10 +55,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -67,7 +65,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.AttendanceParser
 import dev.vtoppp.vtop.data.DaySchedule
 import dev.vtoppp.vtop.data.PillKind
@@ -83,7 +80,6 @@ import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppPalette
 import java.time.LocalDateTime
 import java.time.LocalTime
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -117,16 +113,26 @@ private val githubPingHttpClient by lazy {
         sharedLightweightHttpClient(connectTimeoutSec = 4, readTimeoutSec = 4)
 }
 
-enum class DashboardScreen(val isModal: Boolean) {
-    Overview(false),
-    Calendar(false),
-    Marks(false),
-    Settings(false),
-    Attendance(true),
-    Timetable(true),
-    Upcoming(true),
-    GradeHistory(true),
+internal fun isModalRoute(route: String?): Boolean =
+    route == "attendance" || route == "timetable" || route == "upcoming" || route == "grades"
+
+internal fun tabIndexOfRoute(route: String?): Int = when (route) {
+    "timeline" -> 0
+    "calendar" -> 1
+    "marks" -> 2
+    "settings" -> 3
+    else -> -1
 }
+
+/** Tab the floating bar highlights while a modal (or tab) is on screen. */
+internal fun parentTabIndexOfRoute(route: String?): Int = when (route) {
+    "attendance", "timetable" -> 0
+    "upcoming" -> 1
+    "grades" -> 2
+    else -> tabIndexOfRoute(route).coerceAtLeast(0)
+}
+
+private val tabRoutes = listOf("timeline", "calendar", "marks", "settings")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -460,11 +466,17 @@ fun MainDashboardScreen(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var selectedNavTab by rememberSaveable { mutableIntStateOf(0) }
-    var showGradesPage by rememberSaveable { mutableStateOf(false) }
-    var showAttendancePage by rememberSaveable { mutableStateOf(false) }
-    var showTimetablePage by rememberSaveable { mutableStateOf(false) }
-    var showUpcomingPage by rememberSaveable { mutableStateOf(false) }
+    val navController = rememberNavController()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route ?: "timeline"
+
+    fun navigateTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     val baseFaculties =
             remember(liveAttendance) {
@@ -538,6 +550,21 @@ fun MainDashboardScreen(
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val isProcessing = pill.kind == PillKind.Busy || !githubPingDone || isSyncing
 
+    val scheduleDaysNow by rememberUpdatedState(scheduleDays)
+    val pageAttendanceNow by rememberUpdatedState(pageAttendance)
+    val pageTimetableNow by rememberUpdatedState(pageTimetable)
+    val facultiesNow by rememberUpdatedState(faculties)
+    val attendanceSubjectsNow by rememberUpdatedState(attendanceSubjects)
+    val attendanceFocusIndexNow by rememberUpdatedState(attendanceFocusIndex)
+    val liveProfileNow by rememberUpdatedState(liveProfile)
+    val pillNow by rememberUpdatedState(pill)
+    val marksNoticeNow by rememberUpdatedState(marksNotice)
+    val isProcessingNow by rememberUpdatedState(isProcessing)
+    val isRebuildingNow by rememberUpdatedState(isRebuilding)
+    val rebuildStepNow by rememberUpdatedState(rebuildStep)
+    val rebuildProgressNow by rememberUpdatedState(rebuildProgress)
+    val rebuildLogsNow by rememberUpdatedState(rebuildLogs)
+
     Box(
             modifier =
                     Modifier.fillMaxSize()
@@ -545,232 +572,63 @@ fun MainDashboardScreen(
                             .safeDrawingPadding(), // Directly beneath system top navbar (time ---
             // signal battery)
             ) {
-        val canGoBack =
-                selectedNavTab != 0 ||
-                        showGradesPage ||
-                        showAttendancePage ||
-                        showTimetablePage ||
-                        showUpcomingPage
-        val backProgress = remember { Animatable(0f) }
-        var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
-        val backResetSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-        PredictiveBackHandler(enabled = canGoBack) { progressFlow ->
-            try {
-                progressFlow.collect { event ->
-                    backEdge = event.swipeEdge
-                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
-                }
-                when {
-                    showUpcomingPage -> showUpcomingPage = false
-                    showGradesPage -> {
-                            showGradesPage = false
-                            selectedNavTab = 2
-                        }
-                    showAttendancePage -> showAttendancePage = false
-                    showTimetablePage -> showTimetablePage = false
-                    else -> selectedNavTab = 0
-                }
-            } catch (e: CancellationException) {
-                backProgress.animateTo(0f, backResetSpec)
-                throw e
-            }
-        }
         val enterEffect = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val exitEffect = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         val spatialFloat = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
         val spatialOffset = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-        val activePageKey =
-                when {
-                    showAttendancePage -> "attendance"
-                    showTimetablePage -> "timetable"
-                    showUpcomingPage -> "upcoming"
-                    selectedNavTab == 1 -> "calendar"
-                    showGradesPage -> "grades"
-                    selectedNavTab == 2 -> "marks"
-                    selectedNavTab == 3 -> "settings"
-                    else -> "timeline"
-                }
-        // ponytail: reset the predictive-back preview once the new destination composes
-        LaunchedEffect(activePageKey) { backProgress.snapTo(0f) }
-        AnimatedContent(
-                targetState = activePageKey,
-                transitionSpec = {
-                    fun isModal(key: String) =
-                            key == "attendance" ||
-                                    key == "timetable" ||
-                                    key == "upcoming" ||
-                                    key == "grades"
-                    fun tabIndex(key: String) =
-                            when (key) {
-                                "timeline" -> 0
-                                "calendar" -> 1
-                                "marks" -> 2
-                                "settings" -> 3
-                                else -> -1
-                            }
-                    when {
-                        isModal(targetState) && !isModal(initialState) -> {
-                            (slideInVertically(spatialOffset) { it / 14 } +
-                                    scaleIn(spatialFloat, initialScale = 0.94f) +
-                                    fadeIn(enterEffect)) togetherWith
-                                    (scaleOut(spatialFloat, targetScale = 0.96f) +
-                                            fadeOut(exitEffect))
-                        }
-                        !isModal(targetState) && isModal(initialState) -> {
-                            (scaleIn(spatialFloat, initialScale = 0.96f) +
-                                    fadeIn(enterEffect)) togetherWith
-                                    (slideOutVertically(spatialOffset) { it / 14 } +
-                                            scaleOut(spatialFloat, targetScale = 0.92f) +
-                                            fadeOut(exitEffect))
-                        }
-                        tabIndex(targetState) >= 0 && tabIndex(initialState) >= 0 -> {
-                            val dir = if (tabIndex(targetState) > tabIndex(initialState)) 1 else -1
-                            (slideInHorizontally(spatialOffset) { dir * (it / 10) } +
-                                    fadeIn(enterEffect)) togetherWith
-                                    (slideOutHorizontally(spatialOffset) { -dir * (it / 10) } +
-                                            fadeOut(exitEffect))
-                        }
-                        else -> fadeIn(enterEffect) togetherWith fadeOut(exitEffect)
-                    }.using(SizeTransform(clip = false))
-                },
-                modifier =
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val p = backProgress.value
-                            if (p > 0f) {
-                                val s = 1f - (p * 0.08f)
-                                scaleX = s
-                                scaleY = s
-                                val edgeDir =
-                                        if (backEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                                translationX = edgeDir * p * 28.dp.toPx()
-                                alpha = 1f - (p * 0.14f)
-                                shape = RoundedCornerShape((p * 28).dp)
-                                clip = true
-                            }
-                        },
-                label = "navContent",
-        ) { contentKey ->
-            if (contentKey != "settings" && isRebuilding) {
-                RebuildingScreen(
-                        step = rebuildStep,
-                        progress = rebuildProgress,
-                        onViewLogs = {
-                            selectedNavTab = 3
-                            showAttendancePage = false
-                            showTimetablePage = false
-                            showUpcomingPage = false
-                            showGradesPage = false
-                        },
-                )
-            } else
-                    when (contentKey) {
-                        "calendar" -> {
-                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureCalendar() }
-                                AcademicCalendarPage(
-                                        events = liveCalendarEvents,
-                                        exams = liveExamSchedule,
-                                        semesterName = liveCalendarSemesterName,
-                                        now = now,
-                                        onOpenUpcoming = { showUpcomingPage = true },
-                                        onRefresh = onRefreshCalendar,
-                                )
-                        }
-                        "upcoming" -> {
-                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureCalendar() }
-                                UpcomingExamsPage(
-                                        events = liveCalendarEvents,
-                                        exams = liveExamSchedule,
-                                        semesterName = liveCalendarSemesterName,
-                                        now = now,
-                                        onBack = { showUpcomingPage = false },
-                                        onRefresh = onRefreshCalendar,
-                                )
-                        }
-                        "attendance" -> {
-                                val activeAttSem = attendanceSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeAttSem, pill.kind) {
-                                        if (pill.kind == PillKind.Ready) onEnsureAttendance(activeAttSem)
-                                }
-                                AttendancePage(
-                                        entries = pageAttendance,
-                                        sessions = liveSessions,
-                                        timetable = pageTimetable,
-                                        faculties = faculties,
-                                        onBack = { showAttendancePage = false },
-                                        semesterOptions = semesters,
-                                        selectedSemesterId = activeAttSem,
-                                        onSemesterChange = { attendanceSemesterId = it },
-                                        onRefresh = { onRefreshAttendance(activeAttSem) },
-                                        onLoadCourseDetails = onLoadCourseAttendanceDetails,
-                                        loadingCourseKeys = loadingAttendanceCourseKeys,
-                                )
-                        }
-                        "timetable" -> {
-                                val activeTtSem = timetableSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeTtSem, pill.kind) {
-                                        if (pill.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
-                                }
-                                TimetableDetailsPage(
-                                        timetable = pageTimetable,
-                                        faculties = faculties,
-                                        onBack = { showTimetablePage = false },
-                                        semesterOptions = semesters,
-                                        selectedSemesterId = activeTtSem,
-                                        onSemesterChange = { timetableSemesterId = it },
-                                        onRefresh = { onRefreshTimetable(activeTtSem) },
-                                )
-                        }
-                        "grades" -> {
-                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureMarks(null) }
-                                GradeHistoryPage(
-                                        onBack = { showGradesPage = false },
-                                        onRefresh = { onRefreshMarks(null) },
-                                )
-                        }
-                        "marks" -> {
-                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureMarks(null) }
-                                MarksGradesPage(
-                                        authorizedId = authorizedId,
-                                        onOpenGrades = { showGradesPage = true },
-                                        onRefresh = { semId -> onRefreshMarks(semId) },
-                                        marksNotice = marksNotice,
-                                        onMarksNoticeShown = onMarksNoticeShown,
-                                        onEnsureSemesterMarks = { semId -> onEnsureMarks(semId) },
-                                )
-                        }
-                        "settings" ->
-                                SettingsPage(
-                                        authorizedId = authorizedId,
-                                        userProfile = userProfile,
-                                        currentPalette = currentPalette,
-                                        onPaletteChange = onPaletteChange,
-                                        themeMode = themeMode,
-                                        onThemeModeChange = onThemeModeChange,
-                                        blurEnabled = blurEnabled,
-                                        onBlurEnabledChange = onBlurEnabledChange,
-                                        lockEnabled = lockEnabled,
-                                        pinSet = pinSet,
-                                        onAddPin = onAddPin,
-                                        onLockEnabledChange = onLockEnabledChange,
-                                        autoUpdateEnabled = autoUpdateEnabled,
-                                        onAutoUpdateEnabledChange = onAutoUpdateEnabledChange,
-                                        onCheckUpdate = onCheckUpdate,
-                                        onSignOut = onSignOut,
-                                        onRefresh = onRefreshOverview,
-                                        onKeepAliveToggle = onKeepAliveToggle,
-                                        onRequestNotificationPermission =
-                                                onRequestNotificationPermission,
-                                        isRebuilding = isRebuilding,
-                                        rebuildStep = rebuildStep,
-                                        rebuildProgress = rebuildProgress,
-                                        rebuildLogs = rebuildLogs,
-                                        onPurgeAndRebuild = onPurgeAndRebuild,
-                                )
-                        else ->
+
+        fun navEnterFor(from: String?, to: String?): EnterTransition = when {
+            isModalRoute(to) && !isModalRoute(from) ->
+                slideInVertically(spatialOffset) { it / 14 } + scaleIn(spatialFloat, initialScale = 0.94f) + fadeIn(enterEffect)
+            !isModalRoute(to) && isModalRoute(from) ->
+                scaleIn(spatialFloat, initialScale = 0.96f) + fadeIn(enterEffect)
+            tabIndexOfRoute(to) >= 0 && tabIndexOfRoute(from) >= 0 -> {
+                val dir = if (tabIndexOfRoute(to) > tabIndexOfRoute(from)) 1 else -1
+                slideInHorizontally(spatialOffset) { dir * (it / 10) } + fadeIn(enterEffect)
+            }
+            else -> fadeIn(enterEffect)
+        }
+
+        fun navExitFor(from: String?, to: String?): ExitTransition = when {
+            isModalRoute(to) && !isModalRoute(from) ->
+                scaleOut(spatialFloat, targetScale = 0.96f) + fadeOut(exitEffect)
+            !isModalRoute(to) && isModalRoute(from) ->
+                slideOutVertically(spatialOffset) { it / 14 } + scaleOut(spatialFloat, targetScale = 0.92f) + fadeOut(exitEffect)
+            tabIndexOfRoute(to) >= 0 && tabIndexOfRoute(from) >= 0 -> {
+                val dir = if (tabIndexOfRoute(to) > tabIndexOfRoute(from)) 1 else -1
+                slideOutHorizontally(spatialOffset) { -dir * (it / 10) } + fadeOut(exitEffect)
+            }
+            else -> fadeOut(exitEffect)
+        }
+
+        // ponytail: NavHost owns predictive back now. While rebuilding, the host is swapped out,
+        // so back falls back to the timeline just like the old manual handler committed to tab 0.
+        BackHandler(enabled = isRebuilding && currentRoute != "settings") {
+            navigateTab("timeline")
+        }
+
+        if (isRebuilding && currentRoute != "settings") {
+            RebuildingScreen(
+                step = rebuildStepNow,
+                progress = rebuildProgressNow,
+                onViewLogs = { navigateTab("settings") },
+            )
+        } else {
+            key(authorizedId) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "timeline",
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = { navEnterFor(initialState.destination.route, targetState.destination.route) },
+                    exitTransition = { navExitFor(initialState.destination.route, targetState.destination.route) },
+                    popEnterTransition = { navEnterFor(initialState.destination.route, targetState.destination.route) },
+                    popExitTransition = { navExitFor(initialState.destination.route, targetState.destination.route) },
+                ) {
+                    composable("timeline") {
                                 Column(modifier = Modifier.fillMaxSize()) {
                                     // Squiggly loading line only appears when processing networks
                                     // or in transitions
-                                    SyncingBar(visible = isProcessing)
+                                    SyncingBar(visible = isProcessingNow)
 
                                     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                                             state =
@@ -819,15 +677,15 @@ fun MainDashboardScreen(
                                                                                     )],
                                                             parsedName =
                                                                     remember(
-                                                                            liveProfile?.name,
+                                                                            liveProfileNow?.name,
                                                                             authorizedId
                                                                     ) {
                                                                         parseDisplayName(
-                                                                                liveProfile?.name,
+                                                                                liveProfileNow?.name,
                                                                                 authorizedId
                                                                         )
                                                                     },
-                                                            pill = pill,
+                                                            pill = pillNow,
                                                             githubPingDone = githubPingDone,
                                                             githubPingSuccess = githubPingSuccess,
                                                             onBridgeRetry = onBridgeRetry,
@@ -856,7 +714,7 @@ fun MainDashboardScreen(
                                             // to it
                                             item {
                                                 val currentDay =
-                                                        scheduleDays.getOrNull(
+                                                        scheduleDaysNow.getOrNull(
                                                                 horizontalPagerState.currentPage
                                                         )
                                                                 ?: DaySchedule(
@@ -1060,7 +918,7 @@ fun MainDashboardScreen(
                                                     }
                                                     Spacer(modifier = Modifier.weight(1f))
                                                     FilledTonalIconButton(
-                                                            onClick = { showTimetablePage = true },
+                                                            onClick = { navController.navigate("timetable") { launchSingleTop = true } },
                                                             shapes = IconButtonDefaults.shapes(),
                                                             colors =
                                                                     IconButtonDefaults
@@ -1093,10 +951,10 @@ fun MainDashboardScreen(
 
                                             // Carousel: Horizontal swipe between days with layered
                                             // card deck overshadowing neighbors
-                                            if (scheduleDays.isNotEmpty()) {
+                                            if (scheduleDaysNow.isNotEmpty()) {
                                                 item {
                                                     DayCarouselSchedule(
-                                                            days = scheduleDays,
+                                                            days = scheduleDaysNow,
                                                             pagerState = horizontalPagerState,
                                                     )
                                                 }
@@ -1106,10 +964,10 @@ fun MainDashboardScreen(
                                             // Timeline
                                             item {
                                                 AttendanceSection(
-                                                        subjects = attendanceSubjects,
-                                                        initialIndex = attendanceFocusIndex,
+                                                        subjects = attendanceSubjectsNow,
+                                                        initialIndex = attendanceFocusIndexNow,
                                                         onOpenAttendance = {
-                                                            showAttendancePage = true
+                                                            navController.navigate("attendance") { launchSingleTop = true }
                                                         },
                                                 )
                                             }
@@ -1117,14 +975,118 @@ fun MainDashboardScreen(
                                     }
                                 }
                     }
+                    composable("calendar") {
+                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureCalendar() }
+                                AcademicCalendarPage(
+                                        events = liveCalendarEvents,
+                                        exams = liveExamSchedule,
+                                        semesterName = liveCalendarSemesterName,
+                                        now = now,
+                                        onOpenUpcoming = { navController.navigate("upcoming") { launchSingleTop = true } },
+                                        onRefresh = onRefreshCalendar,
+                                )
+                    }
+                    composable("marks") {
+                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureMarks(null) }
+                                MarksGradesPage(
+                                        authorizedId = authorizedId,
+                                        onOpenGrades = { navController.navigate("grades") { launchSingleTop = true } },
+                                        onRefresh = { semId -> onRefreshMarks(semId) },
+                                        marksNotice = marksNoticeNow,
+                                        onMarksNoticeShown = onMarksNoticeShown,
+                                        onEnsureSemesterMarks = { semId -> onEnsureMarks(semId) },
+                                )
+                    }
+                    composable("settings") {
+                                SettingsPage(
+                                        authorizedId = authorizedId,
+                                        userProfile = userProfile,
+                                        currentPalette = currentPalette,
+                                        onPaletteChange = onPaletteChange,
+                                        themeMode = themeMode,
+                                        onThemeModeChange = onThemeModeChange,
+                                        blurEnabled = blurEnabled,
+                                        onBlurEnabledChange = onBlurEnabledChange,
+                                        lockEnabled = lockEnabled,
+                                        pinSet = pinSet,
+                                        onAddPin = onAddPin,
+                                        onLockEnabledChange = onLockEnabledChange,
+                                        autoUpdateEnabled = autoUpdateEnabled,
+                                        onAutoUpdateEnabledChange = onAutoUpdateEnabledChange,
+                                        onCheckUpdate = onCheckUpdate,
+                                        onSignOut = onSignOut,
+                                        onRefresh = onRefreshOverview,
+                                        onKeepAliveToggle = onKeepAliveToggle,
+                                        onRequestNotificationPermission =
+                                                onRequestNotificationPermission,
+                                        isRebuilding = isRebuildingNow,
+                                        rebuildStep = rebuildStepNow,
+                                        rebuildProgress = rebuildProgressNow,
+                                        rebuildLogs = rebuildLogsNow,
+                                        onPurgeAndRebuild = onPurgeAndRebuild,
+                                )
+                    }
+                    composable("attendance") {
+                                val activeAttSem = attendanceSemesterId ?: latestSemesterId
+                                LaunchedEffect(activeAttSem, pillNow.kind) {
+                                        if (pillNow.kind == PillKind.Ready) onEnsureAttendance(activeAttSem)
+                                }
+                                AttendancePage(
+                                        entries = pageAttendanceNow,
+                                        sessions = liveSessions,
+                                        timetable = pageTimetableNow,
+                                        faculties = facultiesNow,
+                                        onBack = { navController.popBackStack() },
+                                        semesterOptions = semesters,
+                                        selectedSemesterId = activeAttSem,
+                                        onSemesterChange = { attendanceSemesterId = it },
+                                        onRefresh = { onRefreshAttendance(activeAttSem) },
+                                        onLoadCourseDetails = onLoadCourseAttendanceDetails,
+                                        loadingCourseKeys = loadingAttendanceCourseKeys,
+                                )
+                    }
+                    composable("timetable") {
+                                val activeTtSem = timetableSemesterId ?: latestSemesterId
+                                LaunchedEffect(activeTtSem, pillNow.kind) {
+                                        if (pillNow.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
+                                }
+                                TimetableDetailsPage(
+                                        timetable = pageTimetableNow,
+                                        faculties = facultiesNow,
+                                        onBack = { navController.popBackStack() },
+                                        semesterOptions = semesters,
+                                        selectedSemesterId = activeTtSem,
+                                        onSemesterChange = { timetableSemesterId = it },
+                                        onRefresh = { onRefreshTimetable(activeTtSem) },
+                                )
+                    }
+                    composable("upcoming") {
+                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureCalendar() }
+                                UpcomingExamsPage(
+                                        events = liveCalendarEvents,
+                                        exams = liveExamSchedule,
+                                        semesterName = liveCalendarSemesterName,
+                                        now = now,
+                                        onBack = { navController.popBackStack() },
+                                        onRefresh = onRefreshCalendar,
+                                )
+                    }
+                    composable("grades") {
+                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureMarks(null) }
+                                GradeHistoryPage(
+                                        onBack = { navController.popBackStack() },
+                                        onRefresh = { onRefreshMarks(null) },
+                                )
+                    }
+                }
+            }
         }
 
         // Sticky floating bottom navigation bar: hidden on modal subpages (Timetable, Attendance,
         // Grade History)
         // ponytail: sticky bottom container with soft gradient scrim prevents navbar from floating
         // adrift
-        val hideBottomBar =
-                showTimetablePage || showAttendancePage || showGradesPage || showUpcomingPage
+        val hideBottomBar = isModalRoute(currentRoute)
         AnimatedVisibility(
                 visible = !hideBottomBar,
                 enter =
@@ -1160,12 +1122,11 @@ fun MainDashboardScreen(
                     contentAlignment = Alignment.Center,
             ) {
                 FloatingDashboardNavBar(
-                        selectedTab = selectedNavTab,
+                        selectedTab = parentTabIndexOfRoute(currentRoute),
                         onTabSelected = { tab ->
-                            selectedNavTab = tab
-                            when (tab) {
-                                0 -> scope.launch { listState.animateScrollToItem(0) }
-                                else -> Unit
+                            navigateTab(tabRoutes[tab])
+                            if (tab == 0) {
+                                scope.launch { listState.animateScrollToItem(0) }
                             }
                         },
                 )

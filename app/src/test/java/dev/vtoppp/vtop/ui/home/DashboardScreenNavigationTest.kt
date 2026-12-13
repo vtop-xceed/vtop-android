@@ -6,51 +6,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Verifies the dashboard destination model and back-navigation state machine transitions.
+ * Verifies the dashboard route classification used by NavHost transitions and
+ * the floating bar. Back-stack behavior itself is owned by the NavController:
+ * tabs pop to the timeline start destination, modals pop to whatever pushed
+ * them (grades to marks, upcoming to calendar), which the stack guarantees
+ * by construction rather than by a hand-rolled state machine.
  */
 class DashboardScreenNavigationTest {
 
     @Test
-    fun modalScreensAreCorrectlyIdentified() {
-        assertTrue(DashboardScreen.Attendance.isModal)
-        assertTrue(DashboardScreen.Timetable.isModal)
-        assertTrue(DashboardScreen.GradeHistory.isModal)
-        assertTrue(DashboardScreen.Upcoming.isModal)
+    fun modalRoutesAreCorrectlyIdentified() {
+        assertTrue(isModalRoute("attendance"))
+        assertTrue(isModalRoute("timetable"))
+        assertTrue(isModalRoute("grades"))
+        assertTrue(isModalRoute("upcoming"))
 
-        assertFalse(DashboardScreen.Overview.isModal)
-        assertFalse(DashboardScreen.Calendar.isModal)
-        assertFalse(DashboardScreen.Marks.isModal)
-        assertFalse(DashboardScreen.Settings.isModal)
-    }
-
-    private fun popBack(current: DashboardScreen): DashboardScreen = when (current) {
-        DashboardScreen.GradeHistory -> DashboardScreen.Marks
-        DashboardScreen.Upcoming -> DashboardScreen.Calendar
-        DashboardScreen.Attendance,
-        DashboardScreen.Timetable,
-        DashboardScreen.Calendar,
-        DashboardScreen.Marks,
-        DashboardScreen.Settings -> DashboardScreen.Overview
-        DashboardScreen.Overview -> DashboardScreen.Overview
+        assertFalse(isModalRoute("timeline"))
+        assertFalse(isModalRoute("calendar"))
+        assertFalse(isModalRoute("marks"))
+        assertFalse(isModalRoute("settings"))
+        assertFalse(isModalRoute(null))
     }
 
     @Test
-    fun backNavigationPopsGradeHistoryToMarks() {
-        assertEquals(DashboardScreen.Marks, popBack(DashboardScreen.GradeHistory))
+    fun tabIndexFollowsBottomBarOrder() {
+        assertEquals(0, tabIndexOfRoute("timeline"))
+        assertEquals(1, tabIndexOfRoute("calendar"))
+        assertEquals(2, tabIndexOfRoute("marks"))
+        assertEquals(3, tabIndexOfRoute("settings"))
+        assertEquals(-1, tabIndexOfRoute("attendance"))
+        assertEquals(-1, tabIndexOfRoute(null))
     }
 
     @Test
-    fun backNavigationPopsUpcomingToCalendar() {
-        assertEquals(DashboardScreen.Calendar, popBack(DashboardScreen.Upcoming))
-    }
-
-    @Test
-    fun backNavigationPopsModalAndTabsToOverview() {
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Attendance))
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Timetable))
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Calendar))
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Marks))
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Settings))
-        assertEquals(DashboardScreen.Overview, popBack(DashboardScreen.Overview))
+    fun parentTabMatchesTheScreenThatPushesEachModal() {
+        assertEquals(0, parentTabIndexOfRoute("attendance"))
+        assertEquals(0, parentTabIndexOfRoute("timetable"))
+        assertEquals(1, parentTabIndexOfRoute("upcoming"))
+        assertEquals(2, parentTabIndexOfRoute("grades"))
+        assertEquals(3, parentTabIndexOfRoute("settings"))
+        assertEquals(0, parentTabIndexOfRoute(null))
     }
 }
