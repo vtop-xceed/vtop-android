@@ -18,9 +18,9 @@ W, H = 720, 330
 ML, MR, MT, MB = 36, 14, 64, 66
 
 # GitHub colors with user swaps (muted grey, dark lavender, crimson, vibrant
-# teal, severe orange, deep purple, success green, TokyoNight purple),
+# teal, severe orange, dark blue, success green, TokyoNight purple),
 # ordered so stacked neighbors differ in hue.
-PALETTE = ["#8b949e", "#8a7cc9", "#dc143c", "#12d6c3", "#db6d28", "#8957e5", "#3fb950", "#bb9af7"]
+PALETTE = ["#8b949e", "#8a7cc9", "#dc143c", "#12d6c3", "#db6d28", "#1f6feb", "#3fb950", "#bb9af7"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
