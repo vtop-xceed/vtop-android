@@ -4,15 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AcademicCalendarParserTest {
 
+    // ponytail: fixtures live on the test classpath so CI runs these instead of silently skipping
+    private fun fixture(name: String): String =
+        requireNotNull(javaClass.getResourceAsStream("/fixtures/$name")) { "missing fixture $name" }
+            .bufferedReader().use { it.readText() }
+
     @Test
     fun extractMonthDatesFromPreviewHtml() {
-        val file = File("getDateForSemesterPreview.html")
-        if (!file.exists()) return
-        val html = file.readText()
+        val html = fixture("getDateForSemesterPreview.html")
         val months = AcademicCalendarParser.extractMonthDates(html)
         assertTrue("Months extracted", months.isNotEmpty())
         assertTrue("Contains OCT-2026", months.contains("01-OCT-2026"))
@@ -22,9 +24,7 @@ class AcademicCalendarParserTest {
 
     @Test
     fun parseOctober2026Calendar() {
-        val file = File("processViewCalendar_OCT2026.html")
-        if (!file.exists()) return
-        val html = file.readText()
+        val html = fixture("processViewCalendar_OCT2026.html")
         val events = AcademicCalendarParser.parse(html)
         assertEquals("31 days in October", 31, events.size)
 
@@ -45,7 +45,10 @@ class AcademicCalendarParserTest {
 
         val oct31 = events.firstOrNull { it.date == "2026-10-31" }
         assertTrue("Oct 31 found", oct31 != null)
-        assertTrue("Oct 31 is holiday or break", oct31!!.isHoliday)
+        // Oct 31 mixes Final Assessment Tests with a Freshers-cohort "(Semester break...)"
+        // parenthetical the parser intentionally skips, so it reads as an exam day.
+        assertTrue("Oct 31 is exam day", oct31!!.isExam)
+        assertTrue("Oct 31 title is the assessment test", oct31.title.contains("Final Assessment Test"))
     }
 
     @Test

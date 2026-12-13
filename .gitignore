@@ -12,6 +12,7 @@ secrets.env
 # IDE
 .idea/
 *.iml
+.vscode/
 
 # Logs / device dumps
 captures/
@@ -26,11 +27,13 @@ app/src/main/java/dev/vtoppp/vtop/Creds.kt
 # Local cache, sqlite dumps, and scratch files
 *.db
 *.html
+!app/src/test/resources/fixtures/*.html
 *.png
 *.jpg
 *.jpeg
 session-*.md
 section_cache/
+.kotlin/
 
 # Wrangler local state (may hold account info)
 .wrangler/
