@@ -2,9 +2,7 @@ package dev.vtoppp.vtop.ui.login
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +64,7 @@ import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.PinVault
 import dev.vtoppp.vtop.data.UserDatabase
 import dev.vtoppp.vtop.ui.theme.AppDimens
+import dev.vtoppp.vtop.ui.theme.shakeX
 import dev.vtoppp.vtop.ui.theme.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -110,6 +110,71 @@ internal fun pinSetupOutcome(
         if (first == entered) PinSetupOutcome.Saved else PinSetupOutcome.Mismatch
 }
 
+/** Shared shell for the PIN pad screens: headline, dots, one status line, then the pad. */
+@Composable
+internal fun PinEntryScaffold(
+    headline: String,
+    showPinEntry: Boolean,
+    digitsFilled: Int,
+    pinError: Boolean,
+    shakeKey: Int,
+    onShakeCleared: () -> Unit,
+    statusText: String?,
+    statusIsError: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // A refused PIN shakes, then the dots empty so the next try starts clean.
+    LaunchedEffect(shakeKey) {
+        if (shakeKey > 0) {
+            delay(320)
+            onShakeCleared()
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = AppDimens.SheetHorizontal, vertical = AppDimens.CardPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.weight(0.6f))
+
+        Text(
+            text = headline,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        if (showPinEntry) {
+            PinDots(
+                filled = digitsFilled,
+                error = pinError,
+                shakeKey = shakeKey,
+            )
+
+            Spacer(Modifier.height(10.dp))
+        }
+
+        AuthStatusLine(
+            text = statusText,
+            kind = if (statusIsError) AuthStatusKind.Error else AuthStatusKind.Info,
+            assertive = true,
+            showDot = false,
+            minHeight = 22.dp,
+        )
+
+        Spacer(Modifier.weight(0.4f))
+
+        content()
+    }
+}
+
 /**
  * The lock screen. The fingerprint is offered on its own; a PIN, if one was
  * set, is typed on the pad below it.
@@ -139,13 +204,6 @@ fun AppLockScreen(
     val profile = UserDatabase.profileFlow.collectAsStateWithLifecycle().value
     val greeting = profile?.name?.takeIf { it.isNotBlank() }?.let { "Hi $it" } ?: "VTOP is locked"
 
-    // A refused PIN shakes, then the dots empty so the next try starts clean.
-    LaunchedEffect(shakeKey) {
-        if (shakeKey > 0) {
-            delay(320)
-            digits = ""
-        }
-    }
 
     // The lockout countdown is the one thing that has to tick, and only while
     // a lockout is actually running.
@@ -190,44 +248,19 @@ fun AppLockScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = AppDimens.SheetHorizontal, vertical = AppDimens.CardPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PinEntryScaffold(
+        modifier = modifier,
+        headline = greeting,
+        showPinEntry = pinSet,
+        digitsFilled = digits.length,
+        pinError = message != null,
+        shakeKey = shakeKey,
+        onShakeCleared = { digits = "" },
+        statusText = message
+            ?: if (lockedSeconds > 0) "Too many attempts. Try again in ${lockedSeconds}s."
+            else banner,
+        statusIsError = message != null || lockedSeconds > 0,
     ) {
-        Spacer(Modifier.weight(0.6f))
-
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        if (pinSet) {
-            PinDots(
-                filled = digits.length,
-                error = message != null,
-                shakeKey = shakeKey,
-            )
-
-            Spacer(Modifier.height(10.dp))
-        }
-
-        StatusLine(
-            text = message
-                ?: if (lockedSeconds > 0) "Too many attempts. Try again in ${lockedSeconds}s."
-                else banner,
-            isError = message != null || lockedSeconds > 0,
-        )
-
-        Spacer(Modifier.weight(0.4f))
-
         if (pinSet) {
             TextButton(onClick = onForgotPin, shapes = ButtonDefaults.shapes()) {
                 Text(
@@ -237,7 +270,6 @@ fun AppLockScreen(
                 )
             }
             Keypad(
-                showFingerprint = biometricAvailable,
                 onDigit = { digit ->
                     if (isChecking || lockedSeconds > 0) return@Keypad
                     if (digits.length >= PinVault.PIN_LENGTH) return@Keypad
@@ -294,12 +326,6 @@ fun PinSetupScreen(
     var shakeKey by remember { mutableIntStateOf(0) }
     BackHandler { onCancel() }
 
-    LaunchedEffect(shakeKey) {
-        if (shakeKey > 0) {
-            delay(320)
-            digits = ""
-        }
-    }
 
     fun submit(pin: String) {
         when (pinSetupOutcome(step, first, pin)) {
@@ -323,37 +349,17 @@ fun PinSetupScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = AppDimens.SheetHorizontal, vertical = AppDimens.CardPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PinEntryScaffold(
+        modifier = modifier,
+        headline = if (step == PinSetupStep.Create) "Create a PIN" else "Confirm your PIN",
+        showPinEntry = true,
+        digitsFilled = digits.length,
+        pinError = message != null,
+        shakeKey = shakeKey,
+        onShakeCleared = { digits = "" },
+        statusText = message,
+        statusIsError = message != null,
     ) {
-        Spacer(Modifier.weight(0.6f))
-
-        Text(
-            text = if (step == PinSetupStep.Create) "Create a PIN" else "Confirm your PIN",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        PinDots(
-            filled = digits.length,
-            error = message != null,
-            shakeKey = shakeKey,
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        StatusLine(text = message, isError = message != null)
-
-        Spacer(Modifier.weight(0.4f))
-
         TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) {
             Text(
                 text = "Not now",
@@ -363,7 +369,6 @@ fun PinSetupScreen(
         }
 
         Keypad(
-            showFingerprint = false,
             onDigit = { digit ->
                 if (digits.length >= PinVault.PIN_LENGTH) return@Keypad
                 val next = digits + digit
@@ -371,63 +376,14 @@ fun PinSetupScreen(
                 if (next.length == PinVault.PIN_LENGTH) submit(next)
             },
             onDelete = { if (digits.isNotEmpty()) digits = digits.dropLast(1) },
-            onDeviceAuth = {},
         )
     }
 }
 
-/** One line of feedback: an error, a lockout clock, or a note. */
-@Composable
-private fun StatusLine(text: String?, isError: Boolean) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(22.dp)
-            .semantics { liveRegion = LiveRegionMode.Assertive },
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedContent(
-            targetState = text,
-            transitionSpec = {
-                fadeIn(tween(Motion.Quick)) togetherWith fadeOut(tween(Motion.Fast))
-            },
-            label = "pinMessage",
-        ) { shown ->
-            if (shown != null) {
-                Text(
-                    text = shown,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = if (isError) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-        }
-    }
-}
 
 /** Four dots that fill as digits arrive and shake when the PIN is refused. */
 @Composable
 private fun PinDots(filled: Int, error: Boolean, shakeKey: Int) {
-    val shake = remember { Animatable(0f) }
-    LaunchedEffect(shakeKey) {
-        if (shakeKey == 0) return@LaunchedEffect
-        shake.snapTo(0f)
-        shake.animateTo(
-            1f,
-            keyframes {
-                durationMillis = 280
-                0f at 0
-                -8f at 60
-                8f at 140
-                -4f at 210
-                0f at 280
-            },
-        )
-    }
     val tint by animateColorAsState(
         targetValue = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
         animationSpec = tween(Motion.Quick),
@@ -436,7 +392,7 @@ private fun PinDots(filled: Int, error: Boolean, shakeKey: Int) {
 
     Row(
         modifier = Modifier
-            .offset(x = shake.value.dp)
+            .shakeX(shakeKey)
             .semantics { contentDescription = "$filled of ${PinVault.PIN_LENGTH} entered" },
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -470,10 +426,9 @@ private fun PinDots(filled: Int, error: Boolean, shakeKey: Int) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Keypad(
-    showFingerprint: Boolean,
     onDigit: (Int) -> Unit,
     onDelete: () -> Unit,
-    onDeviceAuth: () -> Unit,
+    onDeviceAuth: (() -> Unit)? = null,
 ) {
     val rows = listOf(
         listOf(1, 2, 3),
@@ -492,7 +447,7 @@ private fun Keypad(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                if (showFingerprint) {
+                if (onDeviceAuth != null) {
                     AuthKey(
                         onClick = onDeviceAuth,
                         icon = R.drawable.ic_fingerprint,

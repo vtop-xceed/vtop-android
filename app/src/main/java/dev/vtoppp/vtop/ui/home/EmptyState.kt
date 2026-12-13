@@ -2,7 +2,6 @@ package dev.vtoppp.vtop.ui.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,12 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.Motion
+import dev.vtoppp.vtop.ui.theme.pulseScale
 import androidx.compose.ui.unit.dp
 
 // ponytail: one empty-state shell for every "nothing here yet"; callers pass the copy
@@ -79,21 +78,11 @@ internal fun EmptyState(
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(AppDimens.CardPadding))
-        val pulse = remember { Animatable(1f) }
-        LaunchedEffect(isSyncing) {
-            if (isSyncing) {
-                while (isSyncing) {
-                    pulse.animateTo(1.02f, tween(600))
-                    pulse.animateTo(1f, tween(600))
-                }
-            }
-            pulse.animateTo(1f, tween(Motion.Fast))
-        }
         FilledTonalButton(
             onClick = onRefresh,
             shapes = ButtonDefaults.shapes(),
             enabled = !isSyncing,
-            modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
+            modifier = Modifier.pulseScale(isSyncing, peak = 1.02f),
         ) {
             AnimatedContent(
                 targetState = isSyncing,

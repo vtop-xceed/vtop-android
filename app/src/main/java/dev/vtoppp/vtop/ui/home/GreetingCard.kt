@@ -1,6 +1,5 @@
 package dev.vtoppp.vtop.ui.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -36,7 +35,6 @@ internal fun GreetingCard(
     githubPingSuccess: Boolean,
     onBridgeRetry: () -> Unit,
     onGithubPing: () -> Unit,
-    onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val displayName = parsedName.firstName
@@ -53,7 +51,6 @@ internal fun GreetingCard(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onSettingsClick() }
                 .padding(top = 1.dp),
         ) {
             val textMeasurer = rememberTextMeasurer()

@@ -859,9 +859,6 @@ fun MainDashboardScreen(
                                                                     githubPingDone = true
                                                                 }
                                                             },
-                                                            onSettingsClick = {
-                                                                selectedNavTab = 3
-                                                            },
                                                             modifier = Modifier.weight(0.65f),
                                                     )
 

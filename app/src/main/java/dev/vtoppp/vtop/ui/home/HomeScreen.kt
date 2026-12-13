@@ -44,6 +44,7 @@ import dev.vtoppp.vtop.ui.theme.AppBackButton
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppPalette
 import dev.vtoppp.vtop.ui.theme.Motion
+import dev.vtoppp.vtop.ui.theme.pulseScale
 import dev.vtoppp.vtop.ui.theme.StatusColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -414,17 +415,10 @@ private fun FailureContent(
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     textAlign = TextAlign.Center,
                 )
-                val pulse = remember { Animatable(1f) }
-                LaunchedEffect(state) {
-                    while (true) {
-                        pulse.animateTo(1.02f, tween(600))
-                        pulse.animateTo(1f, tween(600))
-                    }
-                }
                 FilledTonalButton(
                     onClick = onRetry,
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
+                    modifier = Modifier.pulseScale(active = true, peak = 1.02f),
                 ) { Text("Try again") }
             }
         }

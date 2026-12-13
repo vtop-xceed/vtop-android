@@ -2,10 +2,7 @@ package dev.vtoppp.vtop.ui.login
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -41,7 +38,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -79,6 +75,8 @@ import dev.vtoppp.vtop.data.VtopError
 import dev.vtoppp.vtop.data.WarmState
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.Motion
+import dev.vtoppp.vtop.ui.theme.pulseScale
+import dev.vtoppp.vtop.ui.theme.shakeX
 import dev.vtoppp.vtop.ui.theme.StatusColors
 
 /**
@@ -136,7 +134,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-        BrandMark(focused = fieldFocused, busy = status?.busy == true, animated = animated)
+        BrandMark(focused = fieldFocused, animated = animated)
 
         Spacer(Modifier.height(18.dp))
 
@@ -149,7 +147,14 @@ fun LoginScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        StatusLine(status)
+        AuthStatusLine(
+            text = status?.label,
+            kind = when {
+                status?.failed == true -> AuthStatusKind.Error
+                status?.busy == true -> AuthStatusKind.Busy
+                else -> AuthStatusKind.Success
+            },
+        )
 
         Spacer(Modifier.height(22.dp))
 
@@ -206,9 +211,9 @@ fun LoginScreen(
     }
 }
 
-/** The brand mark pulses with focus and carries the only looping progress bar. */
+/** The brand mark pulses with focus. Busy state lives on the status line and button, not here too. */
 @Composable
-private fun BrandMark(focused: Boolean, busy: Boolean, animated: Boolean) {
+private fun BrandMark(focused: Boolean, animated: Boolean) {
     val markScale by animateFloatAsState(
         targetValue = if (focused && animated) 1.06f else 1f,
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
@@ -234,70 +239,9 @@ private fun BrandMark(focused: Boolean, busy: Boolean, animated: Boolean) {
                 )
             }
         }
-        Spacer(Modifier.height(AppDimens.ItemGap))
-        AnimatedVisibility(visible = busy && animated) {
-            @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-            LinearWavyProgressIndicator(
-                modifier = Modifier.width(140.dp).height(10.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                gapSize = 0.dp,
-                amplitude = 2f,
-                wavelength = 40.dp,
-            )
-        }
     }
 }
 
-/**
- * The single status surface. One node, one sentence, announced politely so a
- * screen reader hears progress without the screen filling with text.
- */
-@Composable
-private fun StatusLine(status: LoginStatus?) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 26.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedContent(
-            targetState = status,
-            transitionSpec = {
-                fadeIn(tween(Motion.Quick)) togetherWith fadeOut(tween(Motion.Fast))
-            },
-            label = "statusLine",
-        ) { current ->
-            if (current == null) {
-                Spacer(Modifier.height(1.dp))
-            } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    current.failed -> MaterialTheme.colorScheme.error
-                                    current.busy -> MaterialTheme.colorScheme.primary
-                                    else -> StatusColors.Success
-                                },
-                            ),
-                    )
-                    Text(
-                        text = current.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -399,21 +343,10 @@ private fun AnimatedButton(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val pulse = remember { Animatable(1f) }
-    LaunchedEffect(isBusy) {
-        while (isBusy) {
-            pulse.animateTo(1.04f, tween(600))
-            pulse.animateTo(1f, tween(600))
-        }
-        pulse.animateTo(1f, tween(Motion.Fast))
-    }
     Button(
         onClick = onClick,
         shapes = ButtonDefaults.shapes(),
-        modifier = modifier.graphicsLayer {
-            scaleX = pulse.value
-            scaleY = pulse.value
-        },
+        modifier = modifier.pulseScale(isBusy),
         enabled = enabled,
     ) {
         if (isBusy) {
@@ -518,27 +451,11 @@ private fun ErrorPanel(
     onEdit: () -> Unit,
     animated: Boolean,
 ) {
-    val shake = remember { Animatable(0f) }
-    LaunchedEffect(error, detail) {
-        if (!animated) return@LaunchedEffect
-        shake.snapTo(0f)
-        shake.animateTo(
-            1f,
-            keyframes {
-                durationMillis = 280
-                0f at 0
-                -8f at 60
-                8f at 140
-                -4f at 210
-                0f at 280
-            },
-        )
-    }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .offset(x = shake.value.dp)
+            .shakeX(if (animated) (error to detail) else null, runOnFirst = animated)
             .semantics { liveRegion = LiveRegionMode.Assertive },
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
