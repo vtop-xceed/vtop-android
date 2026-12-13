@@ -20,6 +20,7 @@ import org.junit.Test
 class VtopClientSessionRestoreTest {
 
     /** Cookie map only — authenticated fields stay null so prewarm runs. */
+    @Suppress("UNCHECKED_CAST")
     private fun seedCookies(client: VtopClient) {
         val cookiesField = VtopClient::class.java.getDeclaredField("cookies")
         cookiesField.isAccessible = true

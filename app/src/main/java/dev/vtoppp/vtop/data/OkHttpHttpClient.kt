@@ -87,10 +87,10 @@ class OkHttpHttpClient(
     private val noFollow = base.newBuilder().followRedirects(false).build()
 
     private inner class JarBridge : CookieJar {
-        override fun saveFromResponse(url: okhttp3.HttpUrl, jarCookies: List<Cookie>) {
+        override fun saveFromResponse(url: okhttp3.HttpUrl, cookies: List<Cookie>) {
             // Plain `name=value` strings — the caller's merge is name-keyed
             // and replace-on-set, identical to the WAF cookie it protects.
-            jarSaver(jarCookies.map { "${it.name}=${it.value}" })
+            jarSaver(cookies.map { "${it.name}=${it.value}" })
         }
 
         override fun loadForRequest(url: okhttp3.HttpUrl): List<Cookie> =
@@ -169,9 +169,9 @@ class OkHttpHttpClient(
             // close the socket instead of riding the read timeout out.
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
-                override fun onResponse(call: Call, resp: Response) {
+                override fun onResponse(call: Call, response: Response) {
                     if (continuation.isCancelled) return
-                    continuation.resume(extractWire(resp))
+                    continuation.resume(extractWire(response))
                 }
 
                 override fun onFailure(call: Call, e: IOException) {
