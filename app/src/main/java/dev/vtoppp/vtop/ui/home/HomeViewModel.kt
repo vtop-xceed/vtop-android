@@ -1,4 +1,5 @@
 package dev.vtoppp.vtop.ui.home
+import androidx.compose.runtime.Immutable
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -46,11 +47,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+@Immutable
 data class MenuItem(val label: String, val endpoint: String, val section: String)
 
 sealed interface HomeUiState {
     data object Idle : HomeUiState
     data object Loading : HomeUiState
+    @Immutable
     data class Ready(
             val authorizedId: String,
             val sections: List<Pair<String, List<MenuItem>>>,

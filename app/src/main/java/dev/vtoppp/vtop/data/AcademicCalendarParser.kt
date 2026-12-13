@@ -1,8 +1,10 @@
 package dev.vtoppp.vtop.data
+import androidx.compose.runtime.Immutable
 
 import org.jsoup.Jsoup
 import java.util.Locale
 
+@Immutable
 data class CalendarDayEvent(
     val date: String, // ISO YYYY-MM-DD
     val dayNumber: Int,

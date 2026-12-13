@@ -1,5 +1,7 @@
 package dev.vtoppp.vtop.data
+import androidx.compose.runtime.Immutable
 
+@Immutable
 data class UserProfile(
     val regNo: String,
     val name: String,
@@ -53,6 +55,7 @@ data class UserProfile(
         }
 }
 
+@Immutable
 data class SemesterAttended(
     val regNo: String,
     val semesterSubId: String,
@@ -60,6 +63,7 @@ data class SemesterAttended(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class AttendanceEntry(
     val id: Long = 0,
     val regNo: String,
@@ -77,6 +81,7 @@ data class AttendanceEntry(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class AttendanceSession(
     val id: Long = 0,
     val regNo: String,
@@ -88,6 +93,7 @@ data class AttendanceSession(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class TimetableEntry(
     val regNo: String,
     val semesterSubId: String = "",
@@ -103,6 +109,7 @@ data class TimetableEntry(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class ClassScheduleItem(
     val startTime: String,
     val endTime: String,
@@ -118,12 +125,14 @@ data class ClassScheduleItem(
     val attendanceStatus: String? = null,
 )
 
+@Immutable
 data class DaySchedule(
     val dayName: String,
     val dateLabel: String,
     val classes: List<ClassScheduleItem>,
 )
 
+@Immutable
 data class GradeHistoryEntry(
     val regNo: String,
     val semesterSubId: String = "",
@@ -137,6 +146,7 @@ data class GradeHistoryEntry(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class AcademicSummary(
     val regNo: String,
     val cgpa: Double = 0.0,
@@ -153,6 +163,7 @@ data class AcademicSummary(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class SemesterResult(
     val regNo: String,
     val semesterSubId: String,
@@ -160,6 +171,7 @@ data class SemesterResult(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class MarkEntry(
     val id: Long = 0,
     val regNo: String,
@@ -177,6 +189,7 @@ data class MarkEntry(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+@Immutable
 data class ExamScheduleEntry(
     val id: Long = 0,
     val regNo: String,

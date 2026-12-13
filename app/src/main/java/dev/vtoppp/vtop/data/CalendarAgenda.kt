@@ -1,4 +1,5 @@
 package dev.vtoppp.vtop.data
+import androidx.compose.runtime.Immutable
 
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -6,6 +7,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+@Immutable
 data class AgendaRow(
     val startIso: String,
     val endIso: String,

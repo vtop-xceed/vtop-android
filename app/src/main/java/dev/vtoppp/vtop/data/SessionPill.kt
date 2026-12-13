@@ -1,8 +1,10 @@
 package dev.vtoppp.vtop.data
+import androidx.compose.runtime.Immutable
 
 /** Pill color class; the screen maps these to theme containers. */
 enum class PillKind { Ready, Busy, Error }
 
+@Immutable
 data class PillState(
     val kind: PillKind,
     val label: String,

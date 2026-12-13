@@ -1,4 +1,5 @@
 package dev.vtoppp.vtop.data
+import androidx.compose.runtime.Immutable
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -6,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 
+@Immutable
 data class GitHubIssue(
     val id: Long,
     val number: Int,
@@ -16,6 +18,7 @@ data class GitHubIssue(
     val commentsCount: Int,
 )
 
+@Immutable
 data class GitHubContributor(
     val id: Long,
     val login: String,
