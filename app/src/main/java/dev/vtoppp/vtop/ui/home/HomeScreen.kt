@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -86,7 +87,7 @@ fun HomeScreen(
     onMarksNoticeShown: () -> Unit = {},
     currentPalette: AppPalette = AppPalette.Material,
     onPaletteChange: (AppPalette) -> Unit = {},
-    themeMode: dev.vtoppp.vtop.ui.theme.ThemeMode = dev.vtoppp.vtop.ui.theme.ThemeMode.DARK,
+    themeMode: dev.vtoppp.vtop.ui.theme.ThemeMode = dev.vtoppp.vtop.ui.theme.ThemeMode.SYSTEM,
     onThemeModeChange: (dev.vtoppp.vtop.ui.theme.ThemeMode) -> Unit = {},
     blurEnabled: Boolean = true,
     onBlurEnabledChange: (Boolean) -> Unit = {},
@@ -175,7 +176,6 @@ fun HomeScreen(
                 backEdge = event.swipeEdge
                 backProgress.snapTo(event.progress.coerceIn(0f, 1f))
             }
-            backProgress.snapTo(0f)
             onBackToMenu()
         } catch (e: CancellationException) {
             backProgress.animateTo(0f, backResetSpec)
@@ -183,9 +183,11 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(canGoBack) { if (!canGoBack) backProgress.snapTo(0f) }
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .graphicsLayer {
                 val p = backProgress.value
                 if (p > 0f) {

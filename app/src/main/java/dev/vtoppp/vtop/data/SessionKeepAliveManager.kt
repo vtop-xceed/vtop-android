@@ -48,14 +48,14 @@ object SessionKeepAliveManager {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getBoolean(KEY_ENABLED, true)
 
-    fun setEnabled(context: Context, enabled: Boolean, client: VtopClient?, scope: CoroutineScope) {
+    fun setEnabled(context: Context, enabled: Boolean, client: VtopClient?) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
 
         if (enabled && client != null && client.hasSession) {
-            start(context, client, scope)
+            start(context, client)
         } else {
             stop(context)
         }
@@ -72,7 +72,7 @@ object SessionKeepAliveManager {
         }
     }
 
-    fun start(context: Context, client: VtopClient, @Suppress("UNUSED_PARAMETER") scope: CoroutineScope) {
+    fun start(context: Context, client: VtopClient) {
         if (!isEnabled(context) || !client.hasSession) return
         val appContext = context.applicationContext
         activeClient = client

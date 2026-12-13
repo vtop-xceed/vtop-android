@@ -83,6 +83,14 @@ internal fun gradeRank(grade: String): Int = when (grade.uppercase()) {
     else -> 0
 }
 
+/** Best grade per course: highest gradeRank wins, ties go to the latest exam month. */
+internal fun List<GradeHistoryEntry>.bestPerCourse(): List<GradeHistoryEntry> =
+    groupBy { it.courseCode }
+        .mapNotNull { (_, rows) ->
+            rows.minWithOrNull(compareBy({ -gradeRank(it.grade) }, { examEpochDay(it.examMonth) }))
+        }
+        .sortedByDescending { examEpochDay(it.examMonth) }
+
 internal fun componentComparator() = compareBy<MarkEntry>(
     { it.scoredMarks == 0.0 && it.scoredPercentage == 0.0 },
     { it.maxMarks },

@@ -51,11 +51,7 @@ fun GradeHistoryPage(
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val marksByCourse = remember(marks) { marks.groupBy { it.courseCode } }
     val courses = remember(grades) {
-        grades.groupBy { it.courseCode }
-            .mapNotNull { (_, rows) ->
-                rows.minWithOrNull(compareBy({ -gradeRank(it.grade) }, { examEpochDay(it.examMonth) }))
-            }
-            .sortedByDescending { examEpochDay(it.examMonth) }
+        grades.bestPerCourse()
     }
     val nowMs = rememberLiveClockMs()
     val stamps = remember(summary, grades, marks) {

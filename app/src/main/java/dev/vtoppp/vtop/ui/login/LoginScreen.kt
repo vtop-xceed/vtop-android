@@ -49,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,6 +118,7 @@ fun LoginScreen(
         !showForm && haveSavedCredentials && !typingNew -> LoginBranch.Saved
         else -> LoginBranch.Form
     }
+    BackHandler(enabled = showForm && haveSavedCredentials) { showForm = false; typingNew = false }
     val status = loginStatus(warm, state)
     val animated = ValueAnimator.areAnimatorsEnabled()
 

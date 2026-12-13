@@ -2,7 +2,6 @@ package dev.vtoppp.vtop.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,10 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,8 +44,7 @@ import androidx.compose.ui.zIndex
 import dev.vtoppp.vtop.data.ClassScheduleItem
 import dev.vtoppp.vtop.data.DaySchedule
 import dev.vtoppp.vtop.ui.theme.AppDimens
-import dev.vtoppp.vtop.ui.theme.LocalBlurEnabled
-import kotlin.math.absoluteValue
+import dev.vtoppp.vtop.ui.theme.pagerDeckLayer
 
 /**
  * 2D Carousel schedule:
@@ -78,38 +73,10 @@ internal fun DayCarouselSchedule(
     ) { pageIndex ->
         val day = days[pageIndex]
 
-        // Calculate offset for card deck layering
-        val pageOffset = ((pagerState.currentPage - pageIndex) +
-            pagerState.currentPageOffsetFraction).absoluteValue
-
-        val scale by animateFloatAsState(
-            targetValue = (1f - (pageOffset * 0.08f)).coerceIn(0.92f, 1f),
-            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-            label = "cardScale",
-        )
-        val alpha by animateFloatAsState(
-            targetValue = (1f - (pageOffset * 0.60f)).coerceIn(0.40f, 1f), // Dull background cards
-            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-            label = "cardAlpha",
-        )
-        val blurRadius = (8.dp * pageOffset).coerceIn(0.dp, 8.dp) // Blurry background cards
-        val pivotX = when {
-            pageIndex < pagerState.currentPage -> 0.95f
-            pageIndex > pagerState.currentPage -> 0.05f
-            else -> 0.5f
-        }
-
         Card(
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(1f - pageOffset) // Center card overshadows both left and right cards
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha
-                    transformOrigin = TransformOrigin(pivotX, 0.5f)
-                }
-                .then(if (blurRadius > 0.dp && LocalBlurEnabled.current) Modifier.blur(radius = blurRadius) else Modifier), // Blur on background cards only
+                .pagerDeckLayer(pagerState, pageIndex),
             shape = MaterialTheme.shapes.extraLarge,
             colors = CardDefaults.cardColors(
                 containerColor = Color.Transparent,
@@ -126,7 +93,11 @@ internal fun DayCarouselSchedule(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
             ) {
-                items(day.classes) { classItem ->
+                items(
+                    day.classes,
+                    key = { "${it.courseCode}|${it.startTime}|${it.activeSlot}" },
+                    contentType = { "class" },
+                ) { classItem ->
                     ClassSubCard(
                         item = classItem,
                         modifier = Modifier.fillMaxWidth(),

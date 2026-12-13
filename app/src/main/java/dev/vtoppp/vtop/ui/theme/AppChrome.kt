@@ -1,11 +1,17 @@
 package dev.vtoppp.vtop.ui.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,16 +27,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import dev.vtoppp.vtop.R
+import kotlin.math.absoluteValue
 
 /** Shared spacing and sizing tokens across screens and sheets. */
 object AppDimens {
@@ -135,11 +152,11 @@ fun AppModalBottomSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() },
+        contentWindowInsets = { WindowInsets.navigationBars },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(
                     start = AppDimens.SheetHorizontal,
                     end = AppDimens.SheetHorizontal,
@@ -159,6 +176,51 @@ fun AppDivider(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Card-deck layer for pager carousels. Scale/alpha/pivot are read inside
+ * [graphicsLayer] (draw phase), so swiping does not recompose pages per
+ * frame; blur applies only once a page settles off-center.
+ */
+@Composable
+fun Modifier.pagerDeckLayer(pagerState: PagerState, pageIndex: Int): Modifier {
+    val currentPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
+    val settledPage by remember(pagerState) { derivedStateOf { pagerState.settledPage } }
+    val blurEnabled = LocalBlurEnabled.current
+    return this
+        .zIndex(1f - (currentPage - pageIndex).absoluteValue.toFloat())
+        .graphicsLayer {
+            val delta = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+            val offset = delta.absoluteValue
+            val scale = (1f - offset * 0.08f).coerceIn(0.92f, 1f)
+            scaleX = scale
+            scaleY = scale
+            alpha = (1f - offset * 0.60f).coerceIn(0.40f, 1f)
+            transformOrigin = TransformOrigin(
+                pivotFractionX = when {
+                    delta > 0.05f -> 0.95f
+                    delta < -0.05f -> 0.05f
+                    else -> 0.5f
+                },
+                pivotFractionY = 0.5f,
+            )
+        }
+        .then(
+            if (blurEnabled && settledPage != pageIndex) Modifier.blur(8.dp) else Modifier,
+        )
+}
+
+/** True while [pageIndex] is the pager's center page; flips once per settle, not per frame. */
+@Composable
+fun rememberPagerIsCenter(pagerState: PagerState, pageIndex: Int): Boolean {
+    val isCenter by remember(pagerState, pageIndex) {
+        derivedStateOf {
+            ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction)
+                .absoluteValue < 0.5f
+        }
+    }
+    return isCenter
+}
+
 /** Consistent section header label used across Settings, Marks, and Dashboard. */
 @Composable
 fun AppSectionLabel(
@@ -172,4 +234,33 @@ fun AppSectionLabel(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
+}
+
+/** Pulsing-context LIVE chip shared by attendance and upcoming-exam cards. */
+@Composable
+fun LiveBadge(modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = AttendanceGreen.copy(alpha = 0.2f),
+        border = BorderStroke(1.dp, AttendanceGreen.copy(alpha = 0.6f)),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .background(AttendanceGreen, CircleShape),
+            )
+            Text(
+                text = "LIVE",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = AttendanceGreen,
+            )
+        }
+    }
 }

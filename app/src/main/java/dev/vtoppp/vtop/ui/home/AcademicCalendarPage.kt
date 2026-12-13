@@ -4,7 +4,6 @@ package dev.vtoppp.vtop.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,15 +41,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +57,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.CalendarAgenda
@@ -71,17 +67,18 @@ import dev.vtoppp.vtop.data.UpcomingItem
 import dev.vtoppp.vtop.data.UserDatabase
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppDivider
+import dev.vtoppp.vtop.ui.theme.LiveBadge
+import dev.vtoppp.vtop.ui.theme.pagerDeckLayer
+import dev.vtoppp.vtop.ui.theme.rememberPagerIsCenter
 import dev.vtoppp.vtop.ui.theme.AppModalBottomSheet
 import dev.vtoppp.vtop.ui.theme.AppPageHeader
 import dev.vtoppp.vtop.ui.theme.AppSectionLabel
 import dev.vtoppp.vtop.ui.theme.AttendanceGreen
-import dev.vtoppp.vtop.ui.theme.LocalBlurEnabled
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.absoluteValue
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 private val TIME_RANGE_SPLIT_REGEX = Regex("""\s*[-–—]\s*""")
@@ -306,22 +303,10 @@ internal fun UpcomingCarouselSection(
                 val isHoliday = item is UpcomingItem.CalendarEvent &&
                     (item.row.category.equals("HOLIDAY", true) || item.row.category.equals("NO_CLASS", true))
 
-                val pageOffset = ((pagerState.currentPage - pageIndex) +
-                    pagerState.currentPageOffsetFraction).absoluteValue
-                val isCenter = pageOffset < 0.5f
+                val isCenter = rememberPagerIsCenter(pagerState, pageIndex)
 
                 val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
                 val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
-                val scale by animateFloatAsState(
-                    targetValue = (1f - (pageOffset * 0.08f)).coerceIn(0.92f, 1f),
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "upcomingCardScale",
-                )
-                val alpha by animateFloatAsState(
-                    targetValue = (1f - (pageOffset * 0.60f)).coerceIn(0.40f, 1f),
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "upcomingCardAlpha",
-                )
                 val elevation by animateDpAsState(
                     targetValue = when {
                         isCenter && isOngoing -> 12.dp
@@ -352,13 +337,6 @@ internal fun UpcomingCarouselSection(
                     animationSpec = effects,
                     label = "upcomingBorder",
                 )
-                val blurRadius = (8.dp * pageOffset).coerceIn(0.dp, 8.dp)
-                val pivotX = when {
-                    pageIndex < pagerState.currentPage -> 0.95f
-                    pageIndex > pagerState.currentPage -> 0.05f
-                    else -> 0.5f
-                }
-
                 Card(
                     onClick = {
                         when (item) {
@@ -368,14 +346,7 @@ internal fun UpcomingCarouselSection(
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .zIndex(1f - pageOffset)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                            transformOrigin = TransformOrigin(pivotX, 0.5f)
-                        }
-                        .then(if (blurRadius > 0.dp && LocalBlurEnabled.current) Modifier.blur(radius = blurRadius) else Modifier),
+                        .pagerDeckLayer(pagerState, pageIndex),
                     shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(containerColor = containerColor),
                     elevation = CardDefaults.cardElevation(defaultElevation = elevation),
@@ -442,29 +413,7 @@ private fun UpcomingExamCardContent(
 
                 when {
                     item.isOngoing -> {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = AttendanceGreen.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, AttendanceGreen.copy(alpha = 0.6f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .background(AttendanceGreen, CircleShape),
-                                )
-                                Text(
-                                    text = "LIVE",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = AttendanceGreen,
-                                )
-                            }
-                        }
+                        LiveBadge()
                     }
                     item.isNextClosest -> {
                         Surface(
@@ -839,10 +788,12 @@ internal fun AcademicCalendarPage(
     val currentMonthKey = remember(todayIso) {
         MONTH_YEAR_FORMATTER.format(now.toLocalDate()).uppercase(Locale.US)
     }
+    val calendarSemesterId by UserDatabase.calendarSemesterIdFlow.collectAsStateWithLifecycle()
+    val fallbackSemesterName = remember(calendarSemesterId) {
+        calendarSemesterId?.let { UserDatabase.semesterName(it) }
+    }
     val resolvedSemesterName = semesterName?.takeIf { it.isNotBlank() }
-        ?: remember(events) {
-            UserDatabase.calendarSemesterIdFlow.value?.let { UserDatabase.semesterName(it) }
-        }
+        ?: fallbackSemesterName
         ?: "Latest semester"
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { months.size })
@@ -864,7 +815,7 @@ internal fun AcademicCalendarPage(
         scrolledKey = targetStateKey
     }
 
-    var sheetDate by remember { mutableStateOf<String?>(null) }
+    var sheetDate by rememberSaveable { mutableStateOf<String?>(null) }
 
     PullToRefreshBox(
         state = rememberPullToRefreshState(),

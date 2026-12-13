@@ -12,7 +12,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,19 +48,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -120,11 +118,10 @@ internal fun SettingsPage(
 ) {
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var confirmSignOut by remember { mutableStateOf(false) }
-    var showShareSheet by remember { mutableStateOf(false) }
-    var showContributeSheet by remember { mutableStateOf(false) }
-    var showContributorsSheet by remember { mutableStateOf(false) }
+    var showShareSheet by rememberSaveable { mutableStateOf(false) }
+    var showContributeSheet by rememberSaveable { mutableStateOf(false) }
+    var showContributorsSheet by rememberSaveable { mutableStateOf(false) }
     var keepAliveEnabled by remember { mutableStateOf(SessionKeepAliveManager.isEnabled(context)) }
 
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -205,7 +202,7 @@ internal fun SettingsPage(
                             if (enabled && !SessionKeepAliveManager.hasNotificationPermission(context)) {
                                 onRequestNotificationPermission()
                             }
-                            SessionKeepAliveManager.setEnabled(context, enabled, client, scope)
+                            SessionKeepAliveManager.setEnabled(context, enabled, client)
                         },
                     )
                     AppDivider()
@@ -467,9 +464,9 @@ private fun PurgeAndRebuildCard(
                             .fillMaxSize()
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
-                        items(rebuildLogs) { line ->
+                        items(count = rebuildLogs.size, key = { it }) { index ->
                             Text(
-                                text = line,
+                                text = rebuildLogs[index],
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 lineHeight = 15.sp,
@@ -715,7 +712,7 @@ private fun AccentChoices(currentPalette: AppPalette, onPaletteChange: (AppPalet
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         PaletteDot(
-            color = materialAccentColor(),
+            color = MaterialTheme.colorScheme.primary,
             selected = currentPalette is AppPalette.Material,
             onClick = { onPaletteChange(AppPalette.Material) },
         )
@@ -735,20 +732,6 @@ private fun AccentChoices(currentPalette: AppPalette, onPaletteChange: (AppPalet
                 showPicker = false
             },
         )
-    }
-}
-
-/** The platform's own accent, so the first circle always means "Material". */
-@Composable
-private fun materialAccentColor(): Color {
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    return remember(dark) {
-        if (Build.VERSION.SDK_INT >= 31) {
-            if (dark) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
-        } else {
-            ThemePreferences.DefaultBlueSeed
-        }
     }
 }
 
@@ -789,7 +772,7 @@ private fun PaletteDot(color: Color, selected: Boolean, onClick: () -> Unit) {
                 Icon(
                     painter = painterResource(R.drawable.ic_check),
                     contentDescription = "Selected",
-                    tint = Color.White,
+                    tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
                     modifier = Modifier.size(18.dp),
                 )
             }

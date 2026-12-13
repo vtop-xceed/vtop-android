@@ -48,7 +48,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -87,11 +86,7 @@ fun MarksGradesPage(
     val marks by UserDatabase.marksFlow.collectAsStateWithLifecycle()
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val courses = remember(grades) {
-        grades.groupBy { it.courseCode }
-            .mapNotNull { (_, rows) ->
-                rows.minWithOrNull(compareBy({ -gradeRank(it.grade) }, { examEpochDay(it.examMonth) }))
-            }
-            .sortedByDescending { examEpochDay(it.examMonth) }
+        grades.bestPerCourse()
     }
     var selectedSemesterForRefresh by rememberSaveable { mutableStateOf<String?>(null) }
     val attendedSemesters by UserDatabase.semestersFlow.collectAsStateWithLifecycle()
@@ -230,11 +225,8 @@ private fun MarksSemesterSection(
         rows.groupBy { it.courseCode }.toList()
             .sortedWith(compareBy({ it.second.firstOrNull()?.courseTitle.orEmpty().lowercase() }, { it.first }))
     }
-    var savedIndex by rememberSaveable(picks.map { it.id }) { mutableStateOf(0) }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = savedIndex)
-    LaunchedEffect(listState) {
-        snapshotFlow(listState::firstVisibleItemIndex).collect { savedIndex = it }
-    }
+    // ponytail: rememberLazyListState is already saveable; manual index tracking just recomposed per scroll tick
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val edgeFadeWidth = AppDimens.ScreenHorizontal
     val edgeFadeBg = MaterialTheme.colorScheme.surface
 

@@ -52,7 +52,7 @@ object ThemePreferences {
     private const val KEY_LOCK_ENABLED = "lock_enabled"
 
     fun getThemeMode(context: Context): ThemeMode =
-        runCatching { ThemeMode.valueOf(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_THEME_MODE, ThemeMode.DARK.name) ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK)
+        runCatching { ThemeMode.valueOf(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name) }.getOrDefault(ThemeMode.SYSTEM)
 
     fun setThemeMode(context: Context, mode: ThemeMode) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_THEME_MODE, mode.name).apply()
@@ -210,7 +210,7 @@ val VtopShapes: Shapes = Shapes(
 @Composable
 fun VtopTheme(
     palette: AppPalette = AppPalette.Material,
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     blurEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {

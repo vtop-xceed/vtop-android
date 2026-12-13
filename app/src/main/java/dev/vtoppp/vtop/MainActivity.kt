@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -91,8 +92,25 @@ class MainActivity : FragmentActivity() {
     private val sessionStore by lazy { SessionStore(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // ponytail: style bars correctly on the first frame from the saved pref;
+        // the LaunchedEffect in setContent only re-applies on runtime theme changes
+        val initialDark = when (ThemePreferences.getThemeMode(this)) {
+            dev.vtoppp.vtop.ui.theme.ThemeMode.SYSTEM ->
+                (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            dev.vtoppp.vtop.ui.theme.ThemeMode.LIGHT -> false
+            else -> true
+        }
+        val initialBarStyle = if (initialDark) {
+            SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT,
+            )
+        }
+        enableEdgeToEdge(statusBarStyle = initialBarStyle, navigationBarStyle = initialBarStyle)
         AppLog.init(this)
         SessionCache.init(this)
         UserDatabase.init(this)
@@ -263,7 +281,7 @@ private fun Root(
             ) {
                 requestNotificationPermission()
             }
-            SessionKeepAliveManager.start(activity, loginVm.currentClient, scope)
+            SessionKeepAliveManager.start(activity, loginVm.currentClient)
         }
     }
 
@@ -274,6 +292,8 @@ private fun Root(
     LaunchedEffect(Unit) { updater.autoCheck() }
     LaunchedEffect(Unit) { UsagePing.ping(activity.applicationContext) }
 
+    val lockEnabledNow by androidx.compose.runtime.rememberUpdatedState(lockEnabled)
+
     // Once user signs in with user ID and password, securely save credentials and grant access
     LaunchedEffect(Unit) {
         loginVm.state.collect { s ->
@@ -282,7 +302,7 @@ private fun Root(
                     // First sign-in on a device with the app lock on: the
                     // fingerprint is the lock, so a PIN is only asked for when
                     // the device has no fingerprint to offer.
-                    if (lockEnabled && !pinVault.hasPin() && !canUseBiometrics(activity)) {
+                    if (lockEnabledNow && !pinVault.hasPin() && !canUseBiometrics(activity)) {
                         onPinSetupChange(true)
                     }
                 loginVm.consumePendingRemember()?.let { (user, pass) ->
@@ -305,7 +325,7 @@ private fun Root(
                 Lifecycle.Event.ON_START -> {
                     loginVm.setForeground(true)
                     // If returning after being away in background, lock the app (respect disabled lock toggle)
-                    if (vault.hasCredentials && lockEnabled && isBackgrounded && System.currentTimeMillis() - backgroundedAt > 2000L) {
+                    if (vault.hasCredentials && lockEnabledNow && isBackgrounded && System.currentTimeMillis() - backgroundedAt > 2000L) {
                         isUnlocked = false
                     }
                     isBackgrounded = false
@@ -411,7 +431,10 @@ private fun Root(
         phase != BootPhase.Login && (phase == BootPhase.Auto || (authorizedId != null && loginVm.hasLiveSession())) -> "home"
         else -> "login"
     }
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
+    ) { _ ->
         val rootSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
         val rootEnter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val rootExit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -577,7 +600,7 @@ private fun Root(
                 val rebuildLogs by homeVm.rebuildLogs.collectAsStateWithLifecycle()
                 val loadingAttendanceKeys by homeVm.loadingAttendanceKeys.collectAsStateWithLifecycle()
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding()),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     HomeScreen(
                         state = state,
@@ -664,7 +687,9 @@ private fun Root(
                     vaultBanner?.let { notice ->
                         Text(
                             notice,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )

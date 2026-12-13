@@ -35,7 +35,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -162,7 +162,7 @@ fun MainDashboardScreen(
         onMarksNoticeShown: () -> Unit = {},
         currentPalette: AppPalette = AppPalette.Material,
         onPaletteChange: (AppPalette) -> Unit = {},
-        themeMode: dev.vtoppp.vtop.ui.theme.ThemeMode = dev.vtoppp.vtop.ui.theme.ThemeMode.DARK,
+        themeMode: dev.vtoppp.vtop.ui.theme.ThemeMode = dev.vtoppp.vtop.ui.theme.ThemeMode.SYSTEM,
         onThemeModeChange: (dev.vtoppp.vtop.ui.theme.ThemeMode) -> Unit = {},
         blurEnabled: Boolean = true,
         onBlurEnabledChange: (Boolean) -> Unit = {},
@@ -203,7 +203,8 @@ fun MainDashboardScreen(
         githubPingSuccess = ok
         githubPingDone = true
     }
-    val liveProfile = userProfile ?: UserDatabase.profileFlow.collectAsStateWithLifecycle().value
+    val collectedProfile by UserDatabase.profileFlow.collectAsStateWithLifecycle()
+    val liveProfile = userProfile ?: collectedProfile
     val liveCalendarEvents by UserDatabase.calendarEventsFlow.collectAsStateWithLifecycle()
     val liveCalendarSemesterName by UserDatabase.calendarSemesterNameFlow.collectAsStateWithLifecycle()
     val liveExamSchedule by UserDatabase.examScheduleFlow.collectAsStateWithLifecycle()
@@ -235,7 +236,7 @@ fun MainDashboardScreen(
 
     // Follow the day that holds the next class, but never mid-swipe.
     val classDayIndex =
-            remember(scheduleDays) { UserDatabase.nearestClassDayIndex(scheduleDays, now) }
+            remember(scheduleDays, now) { UserDatabase.nearestClassDayIndex(scheduleDays, now) }
     val horizontalPagerState =
             rememberPagerState(
                     initialPage = classDayIndex,
@@ -561,7 +562,7 @@ fun MainDashboardScreen(
             modifier =
                     Modifier.fillMaxSize()
                             .background(MaterialTheme.colorScheme.surface)
-                            .statusBarsPadding(), // Directly beneath system top navbar (time ---
+                            .safeDrawingPadding(), // Directly beneath system top navbar (time ---
             // signal battery)
             ) {
         val canGoBack =
@@ -579,10 +580,12 @@ fun MainDashboardScreen(
                     backEdge = event.swipeEdge
                     backProgress.snapTo(event.progress.coerceIn(0f, 1f))
                 }
-                backProgress.snapTo(0f)
                 when {
                     showUpcomingPage -> showUpcomingPage = false
-                    showGradesPage -> showGradesPage = false
+                    showGradesPage -> {
+                            showGradesPage = false
+                            selectedNavTab = 2
+                        }
                     showAttendancePage -> showAttendancePage = false
                     showTimetablePage -> showTimetablePage = false
                     else -> selectedNavTab = 0
@@ -607,6 +610,8 @@ fun MainDashboardScreen(
                     selectedNavTab == 3 -> "settings"
                     else -> "timeline"
                 }
+        // ponytail: reset the predictive-back preview once the new destination composes
+        LaunchedEffect(activePageKey) { backProgress.snapTo(0f) }
         AnimatedContent(
                 targetState = activePageKey,
                 transitionSpec = {
@@ -680,7 +685,7 @@ fun MainDashboardScreen(
             } else
                     when (contentKey) {
                         "calendar" -> {
-                                LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureCalendar() }
+                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureCalendar() }
                                 AcademicCalendarPage(
                                         events = liveCalendarEvents,
                                         exams = liveExamSchedule,
@@ -691,7 +696,7 @@ fun MainDashboardScreen(
                                 )
                         }
                         "upcoming" -> {
-                                LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureCalendar() }
+                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureCalendar() }
                                 UpcomingExamsPage(
                                         events = liveCalendarEvents,
                                         exams = liveExamSchedule,
@@ -703,8 +708,8 @@ fun MainDashboardScreen(
                         }
                         "attendance" -> {
                                 val activeAttSem = attendanceSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeAttSem, pill.kind == PillKind.Ready) {
-                                        onEnsureAttendance(activeAttSem)
+                                LaunchedEffect(activeAttSem, pill.kind) {
+                                        if (pill.kind == PillKind.Ready) onEnsureAttendance(activeAttSem)
                                 }
                                 AttendancePage(
                                         entries = pageAttendance,
@@ -722,8 +727,8 @@ fun MainDashboardScreen(
                         }
                         "timetable" -> {
                                 val activeTtSem = timetableSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeTtSem, pill.kind == PillKind.Ready) {
-                                        onEnsureTimetable(activeTtSem)
+                                LaunchedEffect(activeTtSem, pill.kind) {
+                                        if (pill.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
                                 }
                                 TimetableDetailsPage(
                                         timetable = pageTimetable,
@@ -736,14 +741,14 @@ fun MainDashboardScreen(
                                 )
                         }
                         "grades" -> {
-                                LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureMarks(null) }
+                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureMarks(null) }
                                 GradeHistoryPage(
                                         onBack = { showGradesPage = false },
                                         onRefresh = { onRefreshMarks(null) },
                                 )
                         }
                         "marks" -> {
-                                LaunchedEffect(pill.kind == PillKind.Ready) { onEnsureMarks(null) }
+                                LaunchedEffect(pill.kind) { if (pill.kind == PillKind.Ready) onEnsureMarks(null) }
                                 MarksGradesPage(
                                         authorizedId = authorizedId,
                                         onOpenGrades = { showGradesPage = true },

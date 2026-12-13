@@ -2,7 +2,6 @@ package dev.vtoppp.vtop.ui.home
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,21 +33,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import dev.vtoppp.vtop.ui.theme.AppDimens
+import dev.vtoppp.vtop.ui.theme.LiveBadge
+import dev.vtoppp.vtop.ui.theme.pagerDeckLayer
+import dev.vtoppp.vtop.ui.theme.rememberPagerIsCenter
 import dev.vtoppp.vtop.ui.theme.AttendanceGreen
-import dev.vtoppp.vtop.ui.theme.LocalBlurEnabled
 import dev.vtoppp.vtop.ui.theme.StatusColors
-import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -181,23 +177,10 @@ internal fun AttendanceSection(
                 val isWarning = subject.percentage in 75..79
                 val isDanger = subject.percentage < 75
 
-                // Calculate offset for card deck layering
-                val pageOffset = ((pagerState.currentPage - pageIndex) +
-                    pagerState.currentPageOffsetFraction).absoluteValue
-                val isCenter = pageOffset < 0.5f
+                val isCenter = rememberPagerIsCenter(pagerState, pageIndex)
 
                 val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
                 val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
-                val scale by animateFloatAsState(
-                    targetValue = (1f - (pageOffset * 0.08f)).coerceIn(0.92f, 1f),
-                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                    label = "attendanceCardScale",
-                )
-                val alpha by animateFloatAsState(
-                    targetValue = (1f - (pageOffset * 0.60f)).coerceIn(0.40f, 1f),
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "attendanceCardAlpha",
-                )
                 val elevation by animateDpAsState(
                     targetValue = when {
                         isCenter && subject.isOngoing -> 12.dp
@@ -232,25 +215,11 @@ internal fun AttendanceSection(
                     animationSpec = effects,
                     label = "attendanceBorder",
                 )
-                val blurRadius = (8.dp * pageOffset).coerceIn(0.dp, 8.dp)
-                val pivotX = when {
-                    pageIndex < pagerState.currentPage -> 0.95f
-                    pageIndex > pagerState.currentPage -> 0.05f
-                    else -> 0.5f
-                }
-
                 Card(
                     onClick = onOpenAttendance,
                     modifier = Modifier
                         .fillMaxSize()
-                        .zIndex(1f - pageOffset)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                            transformOrigin = TransformOrigin(pivotX, 0.5f)
-                        }
-                        .then(if (blurRadius > 0.dp && LocalBlurEnabled.current) Modifier.blur(radius = blurRadius) else Modifier),
+                        .pagerDeckLayer(pagerState, pageIndex),
                     shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(
                         containerColor = containerColor,
@@ -294,29 +263,7 @@ internal fun AttendanceSection(
                                 // Status badge: LIVE / NEXT / Slot+Time / NOT TODAY
                                 when {
                                     subject.isOngoing -> {
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = AttendanceGreen.copy(alpha = 0.2f),
-                                            border = BorderStroke(1.dp, AttendanceGreen.copy(alpha = 0.6f)),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .background(AttendanceGreen, CircleShape),
-                                                )
-                                                Text(
-                                                    text = "LIVE",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = AttendanceGreen,
-                                                )
-                                            }
-                                        }
+                                        LiveBadge()
                                     }
                                     subject.isNext -> {
                                         Surface(

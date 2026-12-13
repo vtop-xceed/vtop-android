@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -291,6 +292,7 @@ fun PinSetupScreen(
     var digits by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var shakeKey by remember { mutableIntStateOf(0) }
+    BackHandler { onCancel() }
 
     LaunchedEffect(shakeKey) {
         if (shakeKey > 0) {
