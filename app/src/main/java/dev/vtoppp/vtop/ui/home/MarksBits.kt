@@ -163,10 +163,15 @@ internal fun WeightageBar(
 internal fun WeightageChips(
     components: List<MarkEntry>,
     grade: String? = null,
-    corner: androidx.compose.ui.unit.Dp = 10.dp,
+    expanded: Boolean = false,
 ) {
+    val chipCorner by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (expanded) 16.dp else 10.dp,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "chipCorner",
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-    val chipShape = remember(corner) { RoundedCornerShape(corner) }
+    val chipShape = remember(chipCorner) { RoundedCornerShape(chipCorner) }
     val earned = remember(components) { earnedWeightage(components) }
     val earnedAnimated by animateIntAsState(
         targetValue = kotlin.math.ceil(earned.toDouble() - 1e-9).toInt(),
@@ -255,10 +260,17 @@ internal fun gradeLabel(grade: String): String = when (grade.uppercase()) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun CourseRow(
-    grade: GradeHistoryEntry,
+internal fun ExpandableMarksRow(
+    courseCode: String,
+    title: String,
     components: List<MarkEntry>,
+    grade: String?,
     stateKey: String,
+    modifier: Modifier = Modifier,
+    creditsSuffix: String? = null,
+    failBorder: Boolean = false,
+    alwaysExpandable: Boolean = false,
+    showMultiTermNote: Boolean = false,
 ) {
     var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
     val chevronAngle by animateFloatAsState(
@@ -271,36 +283,24 @@ internal fun CourseRow(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "cardCorner",
     )
-    val chipCorner by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (expanded) 16.dp else 10.dp,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "chipCorner",
-    )
     val cardShape = remember(cardCorner) { RoundedCornerShape(cardCorner) }
     val hasComponents = components.isNotEmpty()
     val componentsSorted = remember(components) { components.sortedWith(componentComparator()) }
     val terms = remember(components) { components.map { it.semesterSubId }.distinct() }
-    val failBorder = if (grade.grade.uppercase() == "F") {
-        Modifier.border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.error.copy(alpha = 0.6f),
-            shape = cardShape,
-        )
+    val borderColor = if (failBorder) {
+        MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
     } else {
-        Modifier.border(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            shape = cardShape,
-        )
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     }
+    val canExpand = hasComponents || alwaysExpandable
 
     Surface(
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .then(failBorder)
-            .clickable { if (hasComponents) expanded = !expanded },
+            .border(width = 1.dp, color = borderColor, shape = cardShape)
+            .clickable { if (canExpand) expanded = !expanded },
     ) {
         Column(modifier = Modifier.animateContentSize(tween(Motion.Content))) {
             Row(
@@ -310,7 +310,7 @@ internal fun CourseRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = grade.courseCode,
+                            text = courseCode,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -318,14 +318,16 @@ internal fun CourseRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            text = String.format(Locale.US, "  ·  %.1f cr", grade.credits),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
+                        if (creditsSuffix != null) {
+                            Text(
+                                text = creditsSuffix,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
                     }
                     Text(
-                        text = grade.courseTitle,
+                        text = title,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -333,10 +335,10 @@ internal fun CourseRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (components.isNotEmpty()) {
-                    WeightageChips(components = components, grade = grade.grade, corner = chipCorner)
-                }
                 if (hasComponents) {
+                    WeightageChips(components = components, grade = grade, expanded = expanded)
+                }
+                if (canExpand) {
                     Icon(
                         painter = painterResource(R.drawable.ic_chevron_right),
                         contentDescription = null,
@@ -356,7 +358,7 @@ internal fun CourseRow(
                 Column {
                     AppDivider()
                     WeightageBar(components = componentsSorted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
-                    if (terms.size > 1) {
+                    if (showMultiTermNote && terms.size > 1) {
                         Text(
                             text = "Marks from ${terms.size} semesters (re-attempt mix)",
                             style = MaterialTheme.typography.labelSmall,
@@ -364,96 +366,6 @@ internal fun CourseRow(
                             modifier = Modifier.padding(start = 14.dp, top = 6.dp),
                         )
                     }
-                    componentsSorted.forEach { c -> MarksLine(c) }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun MarksOnlyRow(
-    courseCode: String,
-    title: String,
-    components: List<MarkEntry>,
-    grade: String? = null,
-) {
-    var expanded by rememberSaveable("m:$courseCode") { mutableStateOf(false) }
-    val chevronAngle by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "chevron",
-    )
-    val cardCorner by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (expanded) 20.dp else 14.dp,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "cardCorner",
-    )
-    val chipCorner by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (expanded) 16.dp else 10.dp,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "chipCorner",
-    )
-    val cardShape = remember(cardCorner) { RoundedCornerShape(cardCorner) }
-    val componentsSorted = remember(components) { components.sortedWith(componentComparator()) }
-    Surface(
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                shape = cardShape,
-            )
-            .clickable { expanded = !expanded },
-    ) {
-        Column(modifier = Modifier.animateContentSize(tween(Motion.Content))) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = courseCode,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (components.isNotEmpty()) {
-                    WeightageChips(components = components, grade = grade, corner = chipCorner)
-                }
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .size(18.dp)
-                        .graphicsLayer { rotationZ = chevronAngle },
-                )
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn(tween(Motion.Quick)),
-                exit = fadeOut(tween(Motion.Fast)),
-            ) {
-                Column {
-                    AppDivider()
-                    WeightageBar(components = componentsSorted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                     componentsSorted.forEach { c -> MarksLine(c) }
                 }
             }

@@ -135,13 +135,17 @@ fun GradeHistoryPage(
                         contentPadding = PaddingValues(top = 2.dp),
                     ) {
                         itemsIndexed(displayedCourses, key = { _, c -> c.courseCode }) { _, course ->
-                            Box(modifier = Modifier.animateItem()) {
-                                CourseRow(
-                                    grade = course,
-                                    components = marksByCourse[course.courseCode].orEmpty(),
-                                    stateKey = course.courseCode,
-                                )
-                            }
+                            ExpandableMarksRow(
+                                courseCode = course.courseCode,
+                                title = course.courseTitle,
+                                components = marksByCourse[course.courseCode].orEmpty(),
+                                grade = course.grade,
+                                stateKey = course.courseCode,
+                                modifier = Modifier.animateItem(),
+                                creditsSuffix = String.format(java.util.Locale.US, "  ·  %.1f cr", course.credits),
+                                failBorder = course.grade.uppercase() == "F",
+                                showMultiTermNote = true,
+                            )
                         }
                     }
                 }

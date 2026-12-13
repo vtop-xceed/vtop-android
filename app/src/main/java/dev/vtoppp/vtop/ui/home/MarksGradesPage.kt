@@ -363,11 +363,13 @@ private fun MarksSemesterSection(
         verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
     ) {
         byCourse.forEach { (code, components) ->
-            MarksOnlyRow(
+            ExpandableMarksRow(
                 courseCode = code,
                 title = components.firstOrNull()?.courseTitle.orEmpty(),
                 components = components,
                 grade = gradeForCourse(code, gradeHistory),
+                stateKey = "m:$code",
+                alwaysExpandable = true,
             )
         }
     }
