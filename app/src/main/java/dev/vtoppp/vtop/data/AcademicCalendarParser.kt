@@ -20,20 +20,6 @@ data class CalendarDayEvent(
 const val CALENDAR_SEMESTER_ID = "BL20262701"
 
 object AcademicCalendarParser {
-    private val MONTH_MAP = mapOf(
-        "JANUARY" to "01", "JAN" to "01",
-        "FEBRUARY" to "02", "FEB" to "02",
-        "MARCH" to "03", "MAR" to "03",
-        "APRIL" to "04", "APR" to "04",
-        "MAY" to "05",
-        "JUNE" to "06", "JUN" to "06",
-        "JULY" to "07", "JUL" to "07",
-        "AUGUST" to "08", "AUG" to "08",
-        "SEPTEMBER" to "09", "SEP" to "09",
-        "OCTOBER" to "10", "OCT" to "10",
-        "NOVEMBER" to "11", "NOV" to "11",
-        "DECEMBER" to "12", "DEC" to "12",
-    )
 
     private val DAYS_OF_WEEK = listOf(
         "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
@@ -107,7 +93,7 @@ object AcademicCalendarParser {
             val parts = h4Text.split(HEADER_SPLIT_REGEX).filter { it.isNotBlank() }
             if (parts.isNotEmpty()) {
                 val mName = parts[0].uppercase(Locale.US)
-                monthNum = MONTH_MAP[mName] ?: "10"
+                monthNum = VtopDates.monthNumber(mName)?.let { String.format(Locale.US, "%02d", it) } ?: "10"
             }
             if (parts.size > 1) {
                 yearStr = parts[1].filter { it.isDigit() }.ifBlank { "2026" }
@@ -116,7 +102,7 @@ object AcademicCalendarParser {
             val parts = fallbackDate.split("-")
             if (parts.size >= 3) {
                 val mName = parts[1].uppercase(Locale.US)
-                monthNum = MONTH_MAP[mName] ?: "10"
+                monthNum = VtopDates.monthNumber(mName)?.let { String.format(Locale.US, "%02d", it) } ?: "10"
                 yearStr = parts[2].filter { it.isDigit() }.ifBlank { "2026" }
                 displayMonthYear = "$mName $yearStr"
             }

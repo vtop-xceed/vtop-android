@@ -25,7 +25,7 @@ object AttendanceDetailParser {
             if (slNo.isEmpty() || !slNo.all { it in '0'..'9' }) continue
             val dateRaw = cells[1].trim()
             val match = dateRegex.find(dateRaw) ?: continue
-            val dateIso = "${match.groupValues[3]}-${match.groupValues[2]}-${match.groupValues[1]}"
+            val dateIso = VtopDates.parseVtopDate(match.value) ?: continue
             val slot = cells[2].trim()
             val status = normalizeStatus(cells[4].trim())
             results.add(

@@ -96,6 +96,7 @@ import dev.vtoppp.vtop.data.SessionCache
 import dev.vtoppp.vtop.data.TimetableEntry
 import dev.vtoppp.vtop.data.TimetableParser
 import dev.vtoppp.vtop.data.UserDatabase
+import dev.vtoppp.vtop.data.VtopDates
 import dev.vtoppp.vtop.data.UserProfile
 import dev.vtoppp.vtop.data.sharedLightweightHttpClient
 import dev.vtoppp.vtop.ui.theme.AppDimens
@@ -363,8 +364,8 @@ fun MainDashboardScreen(
                                     .map {
                                         TimedTimetableEntry(
                                                 entry = it,
-                                                start = UserDatabase.parseTime(it.startTime),
-                                                end = UserDatabase.parseTime(it.endTime),
+                                                start = VtopDates.parseTime(it.startTime),
+                                                end = VtopDates.parseTime(it.endTime),
                                         )
                                     }
                                     .sortedBy { it.start?.toSecondOfDay() ?: Int.MAX_VALUE }

@@ -920,7 +920,7 @@ object UserDatabase {
             val dow = entry.dayOfWeek
             if (dow !in 1..7) continue
             val bucket = byDay[dow] ?: ArrayList<ParsedEntry>().also { byDay[dow] = it }
-            bucket.add(ParsedEntry(entry, parseTime(entry.startTime), parseTime(entry.endTime)))
+            bucket.add(ParsedEntry(entry, VtopDates.parseTime(entry.startTime), VtopDates.parseTime(entry.endTime)))
         }
         for (dow in 1..7) {
             byDay[dow]?.sortBy { it.start?.toSecondOfDay() ?: Int.MAX_VALUE }
@@ -1053,64 +1053,7 @@ object UserDatabase {
         return null
     }
 
-    fun parseTime(str: String): LocalTime? {
-        var s = 0
-        var e = str.length
-        while (s < e && str[s].isWhitespace()) s++
-        while (e > s && str[e - 1].isWhitespace()) e--
-        if (s >= e) return null
 
-        var spaceIdx = -1
-        for (i in s until e) {
-            if (str[i] == ' ') {
-                spaceIdx = i
-                break
-            }
-        }
-        val timeEnd = if (spaceIdx >= 0) spaceIdx else e
-
-        var colonIdx = -1
-        for (i in s until timeEnd) {
-            if (str[i] == ':') {
-                colonIdx = i
-                break
-            }
-        }
-
-        var hour = parseDigits(str, s, if (colonIdx >= 0) colonIdx else timeEnd) ?: return null
-        val minute = if (colonIdx >= 0) {
-            parseDigits(str, colonIdx + 1, timeEnd) ?: return null
-        } else {
-            0
-        }
-
-        if (spaceIdx >= 0) {
-            val amPmStart = spaceIdx + 1
-            var amPmEnd = amPmStart
-            while (amPmEnd < e && str[amPmEnd] != ' ') amPmEnd++
-            if (amPmEnd - amPmStart == 2) {
-                val c0 = str[amPmStart]
-                val c1 = str[amPmStart + 1]
-                if (c1 == 'M' || c1 == 'm') {
-                    if ((c0 == 'P' || c0 == 'p') && hour < 12) hour += 12
-                    else if ((c0 == 'A' || c0 == 'a') && hour == 12) hour = 0
-                }
-            }
-        }
-
-        return LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
-    }
-
-    private fun parseDigits(str: String, start: Int, end: Int): Int? {
-        if (start >= end) return null
-        var value = 0
-        for (i in start until end) {
-            val d = str[i] - '0'
-            if (d !in 0..9) return null
-            if (value < 1000) value = value * 10 + d
-        }
-        return value
-    }
 
     fun saveGradeHistory(regNo: String, summary: AcademicSummary?, grades: List<GradeHistoryEntry>) {
         val db = helper?.writableDatabase ?: return

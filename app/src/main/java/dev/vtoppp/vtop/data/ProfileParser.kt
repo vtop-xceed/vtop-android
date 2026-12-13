@@ -23,8 +23,8 @@ object ProfileParser {
                 val headerRow = table.selectFirst("tr.tableHeader")
                 val valueRow = table.selectFirst("tr.tableContent")
                 if (headerRow != null && valueRow != null) {
-                    val headerCells = headerRow.select("td, th").map { it.text().trim().replace(":", "").lowercase() }
-                    val valueCells = valueRow.select("td, th").map { it.text().trim() }
+                    val headerCells = headerRow.cellTexts().map { it.replace(":", "").lowercase() }
+                    val valueCells = valueRow.cellTexts()
                     for (idx in 0 until minOf(headerCells.size, valueCells.size)) {
                         val k = headerCells[idx]
                         val v = valueCells[idx]
@@ -38,11 +38,11 @@ object ProfileParser {
             // 2. Check key-value structures inside table cells (e.g. StudentProfileAllView)
             val rows = doc.select("tr:not(.tableHeader):not(.tableContent)")
             for (row in rows) {
-                val cells = row.select("td, th")
+                val cells = row.cellTexts()
                 var i = 0
                 while (i + 1 < cells.size) {
-                    val key = cells[i].text().trim().replace(":", "").lowercase()
-                    val value = cells[i + 1].text().trim()
+                    val key = cells[i].replace(":", "").lowercase()
+                    val value = cells[i + 1]
                     if (key.isNotBlank() && value.isNotBlank() && !textMap.containsKey(key)) {
                         textMap[key] = value
                     }

@@ -14,15 +14,6 @@ object ExamScheduleParser {
         "not allotted", "not allocated", "not available", "to be announced", "null",
     )
 
-    private val DATE_FORMATTERS = listOf(
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d-MMM-yyyy").toFormatter(Locale.ENGLISH),
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("dd-MMM-yyyy").toFormatter(Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ENGLISH),
-        DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ENGLISH),
-        DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("d MMM yyyy").toFormatter(Locale.ENGLISH),
-    )
-
     private val TIME_SPLIT_REGEX = Regex("""\s*(?:-|–|—|\bto\b)\s*""", RegexOption.IGNORE_CASE)
 
     /** True when the HTML looks like a real VTOP Exam Schedule response (even if empty). */
@@ -46,10 +37,7 @@ object ExamScheduleParser {
     fun normalizeDate(raw: String): String {
         val clean = cleanField(raw)
         if (clean.isEmpty()) return ""
-        for (fmt in DATE_FORMATTERS) {
-            runCatching { LocalDate.parse(clean, fmt) }.getOrNull()?.let { return it.toString() }
-        }
-        return clean
+        return VtopDates.parseVtopDate(clean) ?: clean
     }
 
     /** Parses `"10:00 AM - 11:30 AM"` or `"14:00 PM - 15:30 PM"` into start/end [LocalTime]s. */
@@ -58,12 +46,12 @@ object ExamScheduleParser {
         if (clean.isNotEmpty()) {
             val parts = clean.split(TIME_SPLIT_REGEX).filter { it.isNotBlank() }
             if (parts.size >= 2) {
-                return UserDatabase.parseTime(parts[0]) to UserDatabase.parseTime(parts[1])
+                return VtopDates.parseTime(parts[0]) to VtopDates.parseTime(parts[1])
             }
-            UserDatabase.parseTime(clean)?.let { return it to null }
+            VtopDates.parseTime(clean)?.let { return it to null }
         }
         val rep = cleanField(reportingTime)
-        return if (rep.isNotEmpty()) UserDatabase.parseTime(rep) to null else null to null
+        return if (rep.isNotEmpty()) VtopDates.parseTime(rep) to null else null to null
     }
 
     /**
@@ -87,7 +75,7 @@ object ExamScheduleParser {
         for (row in table.select("tr")) {
             val cellElements = row.select("th, td")
             if (cellElements.isEmpty()) continue
-            val values = cellElements.map { it.text().trim() }
+            val values = row.cellTexts()
 
             // Single spanned group header row (e.g. "CAT1", "MT", "FAT")
             if (values.size == 1) {

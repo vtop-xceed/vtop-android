@@ -79,7 +79,7 @@ object CalendarAgenda {
         }
 
         for (event in sorted) {
-            val d = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: continue
+            val d = event.date.toLocalDateOrNull() ?: continue
             val p = last
             val canMerge = p != null &&
                 p.title == event.title && p.subtitle == event.subtitle &&
@@ -113,7 +113,7 @@ object CalendarAgenda {
 
     private fun isSingleSunday(row: AgendaRow): Boolean =
         row.dayCount == 1 &&
-            runCatching { LocalDate.parse(row.startIso).dayOfWeek == DayOfWeek.SUNDAY }.getOrDefault(false)
+            (row.startIso.toLocalDateOrNull()?.dayOfWeek == DayOfWeek.SUNDAY)
 
     /**
      * Resolves a human-meaningful title for an [AgendaRow]: replaces generic VTOP labels
@@ -178,7 +178,7 @@ object CalendarAgenda {
         )
 
         val activeExams = exams.mapNotNull { entry ->
-            val date = runCatching { LocalDate.parse(entry.examDate) }.getOrNull()
+            val date = entry.examDate.toLocalDateOrNull()
             val (start, end) = ExamScheduleParser.parseTimeRange(entry.examTime, entry.reportingTime)
             if (date != null) {
                 if (date.isBefore(today)) return@mapNotNull null

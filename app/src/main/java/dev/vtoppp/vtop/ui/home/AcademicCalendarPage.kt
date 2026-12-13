@@ -61,6 +61,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.CalendarAgenda
 import dev.vtoppp.vtop.data.CalendarDayEvent
+import dev.vtoppp.vtop.data.VtopDates
+import dev.vtoppp.vtop.data.toLocalDateOrNull
 import dev.vtoppp.vtop.data.ExamScheduleEntry
 import dev.vtoppp.vtop.data.ExamScheduleParser
 import dev.vtoppp.vtop.data.UpcomingItem
@@ -126,9 +128,9 @@ internal fun dayMonth(iso: String): String =
     }.getOrDefault(iso)
 
 internal fun rangeLabel(startIso: String, endIso: String): String {
-    val s = runCatching { LocalDate.parse(startIso) }.getOrNull() ?: return startIso
+    val s = startIso.toLocalDateOrNull() ?: return startIso
     if (startIso == endIso) return monthDay(startIso)
-    val e = runCatching { LocalDate.parse(endIso) }.getOrNull()
+    val e = endIso.toLocalDateOrNull()
         ?: return monthDay(endIso)
     return if (s.month == e.month) {
         s.format(MONTH_DAY_FORMATTER) + " - ${e.dayOfMonth}"
@@ -163,19 +165,6 @@ internal fun formatCompactExamRange(examTime: String): String {
     return "$compactStart–$end"
 }
 
-/** "AUGUST 2026" or "AUG 2026" -> the first day of that month. */
-internal fun parseMonthKey(monthKey: String): LocalDate? {
-    val parts = monthKey.trim().split(WHITESPACE_REGEX)
-    val month = when (parts.firstOrNull()?.uppercase(Locale.US)) {
-        "JANUARY", "JAN" -> 1; "FEBRUARY", "FEB" -> 2; "MARCH", "MAR" -> 3
-        "APRIL", "APR" -> 4; "MAY" -> 5; "JUNE", "JUN" -> 6
-        "JULY", "JUL" -> 7; "AUGUST", "AUG" -> 8; "SEPTEMBER", "SEP" -> 9
-        "OCTOBER", "OCT" -> 10; "NOVEMBER", "NOV" -> 11; "DECEMBER", "DEC" -> 12
-        else -> null
-    }
-    val year = parts.getOrNull(1)?.toIntOrNull()
-    return if (month != null && year != null) LocalDate.of(year, month, 1) else null
-}
 
 /**
  * Upcoming carousel matching the home screen's [AttendanceSection] card deck physics.
@@ -317,7 +306,7 @@ private fun UpcomingExamCardContent(
     isCenter: Boolean,
 ) {
     val entry = item.entry
-    val parsedDate = runCatching { LocalDate.parse(item.isoDate) }.getOrNull()
+    val parsedDate = item.isoDate.toLocalDateOrNull()
     val dayShort = parsedDate?.format(DAY_ONLY_FORMATTER) ?: ""
     val dateShort = parsedDate?.let {
         "${it.dayOfMonth} ${it.format(MONTH_SHORT_UPPER_FORMATTER).uppercase(Locale.US)}"
@@ -546,8 +535,8 @@ private fun UpcomingCalendarCardContent(
 ) {
     val row = item.row
     val daysLabel = compactCountdownLabel(item.daysUntil, isToday = row.isToday, isMultiDay = row.dayCount > 1)
-    val startParsed = runCatching { LocalDate.parse(row.startIso) }.getOrNull()
-    val endParsed = runCatching { LocalDate.parse(row.endIso) }.getOrNull()
+    val startParsed = row.startIso.toLocalDateOrNull()
+    val endParsed = row.endIso.toLocalDateOrNull()
     val dayOnly = startParsed?.format(DAY_ONLY_FORMATTER).orEmpty()
     val dateLabel = if (row.dayCount > 1) rangeLabel(row.startIso, row.endIso) else monthDay(row.startIso)
     val (pillBg, pillFg) = categoryColors(row.category)
@@ -701,7 +690,7 @@ internal fun AcademicCalendarPage(
     val months = remember(events) {
         events.map { it.monthYear }.distinct()
             .filter { it.isNotBlank() }
-            .sortedBy { parseMonthKey(it) }
+            .sortedBy { VtopDates.parseMonthKey(it) }
     }
     val eventsByDate = remember(events) {
         events.groupBy { it.date }
@@ -730,7 +719,7 @@ internal fun AcademicCalendarPage(
             exactIdx
         } else {
             val todayFirst = now.toLocalDate().withDayOfMonth(1)
-            months.indexOfFirst { parseMonthKey(it)?.isBefore(todayFirst) == false }
+            months.indexOfFirst { VtopDates.parseMonthKey(it)?.isBefore(todayFirst) == false }
                 .takeIf { it >= 0 }
                 ?: months.lastIndex
         }
@@ -962,7 +951,7 @@ internal fun UpcomingExamsPage(
                         sortedExams.forEach { e ->
                             val examKey = "exam|${e.semesterSubId}|${e.examType}|${e.courseCode}|${e.slot}|${e.examDate.ifBlank { "9999-12-31" }}|${e.examTime}"
                             val isNext = examKey == nextExamKey
-                            val parsedDate = runCatching { LocalDate.parse(e.examDate) }.getOrNull()
+                            val parsedDate = e.examDate.toLocalDateOrNull()
                             val dayShort = parsedDate?.format(DAY_ONLY_FORMATTER)
                             val dateShort = parsedDate?.let {
                                 "${it.dayOfMonth} ${it.format(MONTH_SHORT_UPPER_FORMATTER).uppercase(Locale.US)}"
@@ -1131,8 +1120,8 @@ internal fun MonthCalendarCard(
     todayIso: String,
     onDayClick: (String) -> Unit,
 ) {
-    val first = remember(monthKey) { parseMonthKey(monthKey) } ?: return
-    val today = remember(todayIso) { runCatching { LocalDate.parse(todayIso) }.getOrNull() }
+    val first = remember(monthKey) { VtopDates.parseMonthKey(monthKey) } ?: return
+    val today = remember(todayIso) { todayIso.toLocalDateOrNull() }
     // Sunday-first grid (VTOP's own column order): Sunday must land in column 0,
     // so the offset is dayOfWeek % 7, not dayOfWeek - 1.
     val windowStart = remember(first) { first.minusDays((first.dayOfWeek.value % 7).toLong()) }

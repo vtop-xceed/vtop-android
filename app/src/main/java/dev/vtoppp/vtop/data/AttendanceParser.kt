@@ -33,7 +33,7 @@ object AttendanceParser {
             val courseCode = codeMatch.groupValues[1]
 
             // Extract cell text once per cell to avoid repeated Jsoup DOM walks.
-            val cellTexts = cells.map { it.text().trim() }
+            val cellTexts = row.cellTexts("td")
 
             // Find course detail cell (contains course code and title)
             val courseText = cellTexts.firstOrNull { it.contains(courseCode) }

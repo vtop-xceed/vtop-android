@@ -98,10 +98,10 @@ object TimetableParser {
 
             // Check for VTOP 2-row Start/End header
             var timeHeaders = mutableListOf<Pair<String, String>>()
-            val row0Times = rows[0].select("th, td").map { it.text().trim() }.filter { TIME_REGEX.matches(it) }
+            val row0Times = rows[0].cellTexts().filter { TIME_REGEX.matches(it) }
 
             if (row0Times.isNotEmpty() && rows.size > 1) {
-                val row1Times = rows[1].select("th, td").map { it.text().trim() }.filter { TIME_REGEX.matches(it) }
+                val row1Times = rows[1].cellTexts().filter { TIME_REGEX.matches(it) }
                 if (row0Times.size == row1Times.size) {
                     timeHeaders = row0Times.zip(row1Times).toMutableList()
                 }
@@ -137,8 +137,7 @@ object TimetableParser {
                 }
                 if (dayOfWeek == 0) continue
 
-                val dayCellTexts = cells.drop(1).mapNotNull { cell ->
-                    val text = cell.text().trim()
+                val dayCellTexts = row.cellTexts().drop(1).mapNotNull { text ->
                     val upper = text.uppercase()
                     if (upper == "THEORY" || upper == "LAB" || upper == "LUNCH") null else text
                 }
@@ -258,7 +257,7 @@ object TimetableParser {
                 .firstOrNull { s -> '+' in s || SlotTimings.isSlot(s) } ?: continue
 
             // Extract cell text once per cell to avoid repeated Jsoup DOM traversals.
-            val cellTexts = cells.map { it.text().trim() }
+            val cellTexts = row.cellTexts("td")
 
             // Look for venue e.g. LC-002, AB-101, SJT-401, AR-202, AB02-171
             val venueRaw = cellTexts.firstOrNull { t ->

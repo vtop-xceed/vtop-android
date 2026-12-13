@@ -213,13 +213,13 @@ class UserDatabaseScheduleTest {
 
     @Test
     fun parseTimeHandlesAmPm24HourAndMalformedInputs() {
-        assertEquals(LocalTime.of(0, 0), UserDatabase.parseTime("12:00 AM"))
-        assertEquals(LocalTime.of(12, 0), UserDatabase.parseTime("12:00 PM"))
-        assertEquals(LocalTime.of(13, 0), UserDatabase.parseTime("1:00 pm"))
-        assertEquals(LocalTime.of(8, 30), UserDatabase.parseTime(" 08:30 "))
-        assertEquals(LocalTime.of(13, 10), UserDatabase.parseTime("13:10 PM"))
-        assertNull(UserDatabase.parseTime(""))
-        assertNull(UserDatabase.parseTime("TBD"))
+        assertEquals(LocalTime.of(0, 0), VtopDates.parseTime("12:00 AM"))
+        assertEquals(LocalTime.of(12, 0), VtopDates.parseTime("12:00 PM"))
+        assertEquals(LocalTime.of(13, 0), VtopDates.parseTime("1:00 pm"))
+        assertEquals(LocalTime.of(8, 30), VtopDates.parseTime(" 08:30 "))
+        assertEquals(LocalTime.of(13, 10), VtopDates.parseTime("13:10 PM"))
+        assertNull(VtopDates.parseTime(""))
+        assertNull(VtopDates.parseTime("TBD"))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package dev.vtoppp.vtop.data
 
+import org.jsoup.nodes.Element
+
 /** Shared regex tokenizers for VTOP HTML tables; every parser sanitizes cells the same way. */
 internal object HtmlTables {
 
@@ -31,3 +33,11 @@ internal object HtmlTables {
         return s.trim()
     }
 }
+
+/** Trimmed text of td/th cells in document order. Jsoup counterpart to [HtmlTables.cells]. */
+internal fun Element.cellTexts(): List<String> =
+    select("td, th").map { it.text().trim() }
+
+/** Trimmed text of cells with one tag (e.g. "td") in document order. */
+internal fun Element.cellTexts(tag: String): List<String> =
+    select(tag).map { it.text().trim() }

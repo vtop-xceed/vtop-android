@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.data.SemesterAttended
+import dev.vtoppp.vtop.data.TimetableParser
+import dev.vtoppp.vtop.data.VtopDates
 import dev.vtoppp.vtop.data.TimetableEntry
 import dev.vtoppp.vtop.data.UserDatabase
 import dev.vtoppp.vtop.ui.theme.AmoledCoursePalettes
@@ -51,8 +53,6 @@ import dev.vtoppp.vtop.ui.theme.AppSectionLabel
 import dev.vtoppp.vtop.ui.theme.CoursePalette
 import dev.vtoppp.vtop.ui.theme.DarkCoursePalettes
 import dev.vtoppp.vtop.ui.theme.LightCoursePalettes
-
-private val VENUE_REGEX = Regex("""^(AB\d*|LC|AR|CR|SJT|TT|MB|CB|SMV)[\s-]*\d{2,4}[A-Za-z]?$""", RegexOption.IGNORE_CASE)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -312,9 +312,9 @@ private fun buildTimetableUiData(timetable: List<TimetableEntry>): TimetableUiDa
     val distinctCodes = courses.map { it.codeKey }.distinct().sorted()
 
     // ponytail: always show all standard VIT periods from 08:30 to 18:00 (ends 19:30) even when empty
-    val timeColumns = (StandardTimeSlots + starts).distinct().sortedBy { parseTime(it) }
-    val morningColumns = timeColumns.filter { parseTime(it) < 13 * 60 }
-    val afternoonColumns = timeColumns.filter { parseTime(it) >= 13 * 60 }
+    val timeColumns = (StandardTimeSlots + starts).distinct().sortedBy { VtopDates.parseTimeToMinutes(it) }
+    val morningColumns = timeColumns.filter { VtopDates.parseTimeToMinutes(it) < 13 * 60 }
+    val afternoonColumns = timeColumns.filter { VtopDates.parseTimeToMinutes(it) >= 13 * 60 }
 
     return TimetableUiData(
         lastUpdatedMs = lastUpdatedMs,
@@ -328,22 +328,9 @@ private fun buildTimetableUiData(timetable: List<TimetableEntry>): TimetableUiDa
     )
 }
 
-private fun parseTime(time: String): Int {
-    val clean = time.trim().uppercase()
-    val isPm = clean.endsWith("PM")
-    val isAm = clean.endsWith("AM")
-    val digitsOnly = clean.replace("AM", "").replace("PM", "").trim()
-    val parts = digitsOnly.split(":").mapNotNull { it.toIntOrNull() }
-    if (parts.size != 2) return Int.MAX_VALUE
-    var hours = parts[0]
-    val minutes = parts[1]
-    if (isPm && hours < 12) hours += 12
-    if (isAm && hours == 12) hours = 0
-    return hours * 60 + minutes
-}
 
 private fun normalizeTime(time: String): String {
-    val mins = parseTime(time)
+    val mins = VtopDates.parseTimeToMinutes(time)
     if (mins == Int.MAX_VALUE) return time.trim()
     val h = mins / 60
     val m = mins % 60
@@ -358,11 +345,7 @@ private fun cleanVenue(block: String, room: String): String {
     return raw
 }
 
-private fun isRealVenue(text: String): Boolean {
-    val t = text.trim()
-    if (t.length > 12) return false
-    return t.matches(VENUE_REGEX)
-}
+private fun isRealVenue(text: String): Boolean = TimetableParser.isVenue(text)
 
 private fun dayName(dayOfWeek: Int) = when (dayOfWeek) {
     1 -> "MON"; 2 -> "TUE"; 3 -> "WED"; 4 -> "THU"; 5 -> "FRI"; 6 -> "SAT"; else -> "SUN"
