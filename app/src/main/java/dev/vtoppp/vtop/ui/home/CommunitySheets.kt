@@ -38,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vtoppp.vtop.ui.theme.AppChip
@@ -64,141 +66,26 @@ private const val GITHUB_ISSUES_URL = "https://github.com/vtop-xceed/vtop-androi
 fun ContributeSheet(
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
-
-    var issues by remember { mutableStateOf<List<GitHubIssue>?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    // Lazy network fetch on user action only
-    LaunchedEffect(Unit) {
-        val res = GitHubCommunityClient.fetchOpenIssues()
-        res.fold(
-            onSuccess = {
-                issues = it
-                loading = false
-            },
-            onFailure = {
-                error = it.message ?: "Failed to load issues"
-                loading = false
-            },
-        )
-    }
-
-    AppModalBottomSheet(onDismissRequest = onDismiss) {
-        CommunitySheetHeader(
-            iconRes = R.drawable.ic_code,
-            title = "Contribute to VTOP",
-            subtitle = "Open issues & ways to get involved",
-        )
-
-        Spacer(Modifier.height(AppDimens.ItemGap))
-
-        // Appreciation Card
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = "Any and all help is very much appreciated! Whether it's reporting bugs, suggesting improvements, fixing issues, or contributing code to the project.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(AppDimens.CardPadding),
-                lineHeight = 20.sp,
-            )
-        }
-
-        Spacer(Modifier.height(AppDimens.CardPadding))
-
-        when {
-            loading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(AppDimens.ItemGap),
-                    ) {
-                        LoadingIndicator(modifier = Modifier.size(36.dp))
-                        Text(
-                            "Fetching open GitHub issues…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            error != null -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = AppDimens.ScreenBottom),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "Could not fetch issues right now.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(AppDimens.ItemGap))
-                    Button(
-                        onClick = { openUrl(context, GITHUB_ISSUES_URL) },
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text("Open Issues on GitHub")
-                    }
-                }
-            }
-
-            issues.isNullOrEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "No open issues found right now!\nFeel free to open a new one on GitHub.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            else -> {
-                Text(
-                    text = "Open Issues (${issues?.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                Spacer(Modifier.height(AppDimens.CompactGap))
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp),
-                    verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
-                ) {
-                    items(issues ?: emptyList(), key = { it.id }) { issue ->
-                        IssueRow(issue = issue, onClick = { openUrl(context, issue.htmlUrl) })
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(AppDimens.CardPadding))
-
-        CommunitySheetFooter(
-            onGitHub = { openUrl(context, GITHUB_ISSUES_URL) },
-            onDismiss = onDismiss,
-        )
+    CommunitySheetScaffold(
+        onDismiss = onDismiss,
+        iconRes = R.drawable.ic_code,
+        title = "Contribute to VTOP",
+        subtitle = "Open issues & ways to get involved",
+        appreciationText = "Any and all help is very much appreciated! Whether it's reporting bugs, suggesting improvements, fixing issues, or contributing code to the project.",
+        appreciationContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+        appreciationContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        loadingText = "Fetching open GitHub issues\u2026",
+        errorText = "Could not fetch issues right now.",
+        errorButtonText = "Open Issues on GitHub",
+        githubUrl = GITHUB_ISSUES_URL,
+        emptyText = "No open issues found right now!\nFeel free to open a new one on GitHub.",
+        listHeight = 280.dp,
+        fetch = { GitHubCommunityClient.fetchOpenIssues() },
+        itemKey = { it.id },
+        itemUrl = { it.htmlUrl },
+        listHeading = { count -> "Open Issues ($count)" },
+    ) { issue, onClick ->
+        IssueRow(issue = issue, onClick = onClick)
     }
 }
 
@@ -270,21 +157,65 @@ private fun IssueRow(issue: GitHubIssue, onClick: () -> Unit) {
 fun ContributorsSheet(
     onDismiss: () -> Unit,
 ) {
+    CommunitySheetScaffold(
+        onDismiss = onDismiss,
+        iconRes = R.drawable.ic_group,
+        title = "Project Contributors",
+        subtitle = "The people building VTOP for students",
+        appreciationText = "A sincere tribute and thank you to every contributor who helps build, test, and improve this open-source application!",
+        appreciationContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+        appreciationContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        loadingText = "Loading contributors\u2026",
+        errorText = "Could not load contributors right now.",
+        errorButtonText = "Open Repository",
+        githubUrl = GITHUB_REPO_URL,
+        emptyText = "No contributors found.",
+        listHeight = 260.dp,
+        fetch = { GitHubCommunityClient.fetchContributors() },
+        itemKey = { it.id },
+        itemUrl = { it.htmlUrl },
+    ) { contributor, onClick ->
+        ContributorRow(contributor = contributor, onClick = onClick)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun <T> CommunitySheetScaffold(
+    onDismiss: () -> Unit,
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    appreciationText: String,
+    appreciationContainerColor: Color,
+    appreciationContentColor: Color,
+    loadingText: String,
+    errorText: String,
+    errorButtonText: String,
+    githubUrl: String,
+    emptyText: String,
+    listHeight: Dp,
+    fetch: suspend () -> Result<List<T>>,
+    itemKey: (T) -> Any,
+    itemUrl: (T) -> String,
+    listHeading: ((Int) -> String)? = null,
+    itemContent: @Composable (T, () -> Unit) -> Unit,
+) {
     val context = LocalContext.current
 
-    var contributors by remember { mutableStateOf<List<GitHubContributor>?>(null) }
+    var items by remember { mutableStateOf<List<T>?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // Lazy network fetch on user action only; keys stay Unit so a recreated fetch lambda never restarts it
     LaunchedEffect(Unit) {
-        val res = GitHubCommunityClient.fetchContributors()
-        res.fold(
+        fetch().fold(
             onSuccess = {
-                contributors = it
+                items = it
                 loading = false
             },
             onFailure = {
-                error = it.message ?: "Failed to load contributors"
+                error = it.message ?: "Failed to load"
                 loading = false
             },
         )
@@ -292,22 +223,23 @@ fun ContributorsSheet(
 
     AppModalBottomSheet(onDismissRequest = onDismiss) {
         CommunitySheetHeader(
-            iconRes = R.drawable.ic_group,
-            title = "Project Contributors",
-            subtitle = "The people building VTOP for students",
+            iconRes = iconRes,
+            title = title,
+            subtitle = subtitle,
         )
 
         Spacer(Modifier.height(AppDimens.ItemGap))
 
+        // Appreciation Card
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+            color = appreciationContainerColor,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "A sincere tribute and thank you to every contributor who helps build, test, and improve this open-source application!",
+                text = appreciationText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = appreciationContentColor,
                 modifier = Modifier.padding(AppDimens.CardPadding),
                 lineHeight = 20.sp,
             )
@@ -329,7 +261,7 @@ fun ContributorsSheet(
                     ) {
                         LoadingIndicator(modifier = Modifier.size(36.dp))
                         Text(
-                            "Loading contributors…",
+                            loadingText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -345,21 +277,21 @@ fun ContributorsSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "Could not load contributors right now.",
+                        text = errorText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
                     Spacer(Modifier.height(AppDimens.ItemGap))
                     Button(
-                        onClick = { openUrl(context, GITHUB_REPO_URL) },
+                        onClick = { openUrl(context, githubUrl) },
                         shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text("Open Repository")
+                        Text(errorButtonText)
                     }
                 }
             }
 
-            contributors.isNullOrEmpty() -> {
+            items.isNullOrEmpty() -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -367,7 +299,7 @@ fun ContributorsSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No contributors found.",
+                        text = emptyText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -375,17 +307,25 @@ fun ContributorsSheet(
             }
 
             else -> {
+                if (listHeading != null) {
+                    Text(
+                        text = listHeading(items?.size ?: 0),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Spacer(Modifier.height(AppDimens.CompactGap))
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp),
+                        .height(listHeight),
                     verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
                 ) {
-                    items(contributors ?: emptyList(), key = { it.id }) { contributor ->
-                        ContributorRow(
-                            contributor = contributor,
-                            onClick = { openUrl(context, contributor.htmlUrl) },
-                        )
+                    items(items ?: emptyList(), key = itemKey) { item ->
+                        itemContent(item) { openUrl(context, itemUrl(item)) }
                     }
                 }
             }
@@ -394,7 +334,7 @@ fun ContributorsSheet(
         Spacer(Modifier.height(AppDimens.CardPadding))
 
         CommunitySheetFooter(
-            onGitHub = { openUrl(context, GITHUB_REPO_URL) },
+            onGitHub = { openUrl(context, githubUrl) },
             onDismiss = onDismiss,
         )
     }
