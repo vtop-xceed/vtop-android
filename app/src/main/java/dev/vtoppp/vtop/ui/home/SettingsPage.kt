@@ -76,7 +76,6 @@ import dev.vtoppp.vtop.data.SessionKeepAliveManager
 import dev.vtoppp.vtop.data.ThirdPartyServices
 import dev.vtoppp.vtop.data.UserDatabase
 import dev.vtoppp.vtop.data.UserProfile
-import dev.vtoppp.vtop.data.VtopClient
 import dev.vtoppp.vtop.ui.theme.AccentColorSheet
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppDivider
@@ -108,7 +107,7 @@ internal fun SettingsPage(
     onCheckUpdate: () -> Unit,
     onSignOut: () -> Unit,
     onRefresh: () -> Unit = {},
-    client: VtopClient? = null,
+    onKeepAliveToggle: (Boolean) -> Unit = {},
     onRequestNotificationPermission: () -> Unit = {},
     isRebuilding: Boolean = false,
     rebuildStep: String = "",
@@ -195,7 +194,7 @@ internal fun SettingsPage(
                             if (enabled && !SessionKeepAliveManager.hasNotificationPermission(context)) {
                                 onRequestNotificationPermission()
                             }
-                            SessionKeepAliveManager.setEnabled(context, enabled, client)
+                            onKeepAliveToggle(enabled)
                         },
                     )
                     AppDivider()

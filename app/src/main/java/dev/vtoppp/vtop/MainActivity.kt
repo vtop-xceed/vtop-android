@@ -670,7 +670,9 @@ private fun Root(
                         },
                         currentPalette = currentPalette,
                         onPaletteChange = onPaletteChange,
-                        client = loginVm.currentClient,
+                        onKeepAliveToggle = { enabled ->
+                            SessionKeepAliveManager.setEnabled(activity, enabled, loginVm.currentClient)
+                        },
                         onRequestNotificationPermission = {
                             requestNotificationPermission()
                         },

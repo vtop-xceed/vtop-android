@@ -175,7 +175,7 @@ fun MainDashboardScreen(
         onAutoUpdateEnabledChange: (Boolean) -> Unit = {},
         sections: List<Pair<String, List<MenuItem>>> = emptyList(),
         userProfile: UserProfile? = null,
-        client: dev.vtoppp.vtop.data.VtopClient? = null,
+        onKeepAliveToggle: (Boolean) -> Unit = {},
         onRequestNotificationPermission: () -> Unit = {},
         isRebuilding: Boolean = false,
         rebuildStep: String = "",
@@ -778,7 +778,7 @@ fun MainDashboardScreen(
                                         onCheckUpdate = onCheckUpdate,
                                         onSignOut = onSignOut,
                                         onRefresh = onRefreshOverview,
-                                        client = client,
+                                        onKeepAliveToggle = onKeepAliveToggle,
                                         onRequestNotificationPermission =
                                                 onRequestNotificationPermission,
                                         isRebuilding = isRebuilding,
