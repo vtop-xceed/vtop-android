@@ -135,16 +135,7 @@ fun MarksGradesPage(
         }
     }
 
-    PullToRefreshBox(
-        state = rememberPullToRefreshState(),
-        isRefreshing = isSyncing,
-        onRefresh = { onRefresh(selectedSemesterForRefresh) },
-        modifier = modifier
-            .fillMaxSize(),
-        indicator = {},
-    ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-    SyncingBar(visible = isSyncing)
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = { onRefresh(selectedSemesterForRefresh) }, modifier = modifier, syncingBarFirst = false) {
     LazyColumn(
         state = rememberLazyListState(),
         modifier = Modifier.fillMaxSize(),
@@ -200,7 +191,6 @@ fun MarksGradesPage(
         }
     }
     }
-}
 }
 
 @Composable

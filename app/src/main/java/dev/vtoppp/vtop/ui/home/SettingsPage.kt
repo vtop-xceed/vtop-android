@@ -124,14 +124,7 @@ internal fun SettingsPage(
     var showContributorsSheet by rememberSaveable { mutableStateOf(false) }
     var keepAliveEnabled by remember { mutableStateOf(SessionKeepAliveManager.isEnabled(context)) }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState(),
-        isRefreshing = isSyncing,
-        onRefresh = onRefresh,
-        indicator = {},
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            SyncingBar(visible = isSyncing)
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh, syncingBarFirst = false) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -263,7 +256,6 @@ internal fun SettingsPage(
 
                 Spacer(Modifier.height(AppDimens.ScreenBottom))
             }
-        }
     }
 
     if (showShareSheet) {

@@ -18,21 +18,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,67 +110,59 @@ internal fun AttendancePage(
         maxOf(entryMax, sessionMax)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        SyncingBar(visible = isSyncing)
-        PullToRefreshBox(
-            state = rememberPullToRefreshState(),
-            isRefreshing = isSyncing,
-            onRefresh = onRefresh,
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh) {
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            indicator = {},
+            contentPadding = PaddingValues(
+                start = AppDimens.ScreenHorizontal,
+                end = AppDimens.ScreenHorizontal,
+                top = AppDimens.ScreenTop,
+                bottom = AppDimens.ScreenBottom,
+            ),
+            verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = AppDimens.ScreenHorizontal)
-                    .padding(top = AppDimens.ScreenTop, bottom = AppDimens.ScreenBottom),
-            ) {
-                AppPageHeader(
-                    title = "Attendance",
-                    onBack = onBack,
-                    trailing = {
-                        Text(
-                            text = formatLastRefreshTimestamp(lastUpdatedMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            textAlign = TextAlign.End,
-                        )
-                    },
-                )
-                if (semesterOptions.isNotEmpty()) {
-                    Spacer(Modifier.height(AppDimens.CompactGap))
-                    SemesterFilterRow(
-                        options = semesterOptions,
-                        selectedId = selectedSemesterId,
-                        onSelect = onSemesterChange,
+            item(contentType = "header") {
+                Column {
+                    AppPageHeader(
+                        title = "Attendance",
+                        onBack = onBack,
+                        trailing = { RefreshTimestampText(lastUpdatedMs) },
                     )
-                    Spacer(Modifier.height(AppDimens.CompactGap))
-                } else {
-                    Spacer(Modifier.height(AppDimens.ItemGap))
+                    if (semesterOptions.isNotEmpty()) {
+                        Spacer(Modifier.height(AppDimens.CompactGap))
+                        SemesterFilterRow(
+                            options = semesterOptions,
+                            selectedId = selectedSemesterId,
+                            onSelect = onSemesterChange,
+                        )
+                        Spacer(Modifier.height(AppDimens.CompactGap))
+                    } else {
+                        Spacer(Modifier.height(AppDimens.ItemGap))
+                    }
                 }
-                if (entries.isEmpty()) {
+            }
+            if (entries.isEmpty()) {
+                item(contentType = "empty") {
                     Text(
-                        text = "Nothing cached yet — pull down to sync.",
+                        text = "Nothing cached yet \u2014 pull down to sync.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    return@Column
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(AppDimens.CompactGap)) {
-                    entries.forEach { entry ->
-                        val courseKey = "${entry.semesterSubId}_${entry.courseCode.uppercase()}"
-                        val courseSessions = courseSessionsByKey[courseKey].orEmpty()
-                        val faculty = faculties[entry.courseCode]?.takeIf { it.isNotBlank() } ?: entry.facultyName
-                        AttendanceDetailCard(
-                            entry = entry,
-                            faculty = faculty,
-                            sessions = courseSessions,
-                            isLoadingDetails = courseKey in loadingCourseKeys,
-                            onExpandLoad = { onLoadCourseDetails(entry) },
-                        )
-                    }
+            } else {
+                items(
+                    entries,
+                    key = { "${it.semesterSubId}_${it.courseCode.uppercase()}" },
+                    contentType = { "attendanceCard" },
+                ) { entry ->
+                    val courseKey = "${entry.semesterSubId}_${entry.courseCode.uppercase()}"
+                    AttendanceDetailCard(
+                        entry = entry,
+                        faculty = faculties[entry.courseCode]?.takeIf { it.isNotBlank() } ?: entry.facultyName,
+                        sessions = courseSessionsByKey[courseKey].orEmpty(),
+                        isLoadingDetails = courseKey in loadingCourseKeys,
+                        onExpandLoad = { onLoadCourseDetails(entry) },
+                    )
                 }
             }
         }
@@ -456,6 +447,18 @@ private fun formatSessionDate(dateIso: String): String {
     return runCatching {
         SESSION_DATE_FORMATTER.format(LocalDate.parse(dateIso))
     }.getOrDefault(dateIso)
+}
+
+@Composable
+internal fun RefreshTimestampText(updatedAtMs: Long, modifier: Modifier = Modifier) {
+    Text(
+        text = formatLastRefreshTimestamp(updatedAtMs),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
+        maxLines = 1,
+        textAlign = TextAlign.End,
+        modifier = modifier,
+    )
 }
 
 internal fun formatLastRefreshTimestamp(updatedAtMs: Long): String {

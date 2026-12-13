@@ -87,15 +87,7 @@ internal fun TimetableDetailsPage(
         }.toMap()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        SyncingBar(visible = isSyncing)
-        PullToRefreshBox(
-            state = rememberPullToRefreshState(),
-            isRefreshing = isSyncing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
-            indicator = {},
-        ) {
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -107,13 +99,7 @@ internal fun TimetableDetailsPage(
                     title = "Timetable",
                     onBack = onBack,
                     trailing = {
-                        Text(
-                            text = formatLastRefreshTimestamp(uiData.lastUpdatedMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            textAlign = TextAlign.End,
-                        )
+                        RefreshTimestampText(uiData.lastUpdatedMs)
                     },
                 )
                 if (semesterOptions.isNotEmpty()) {
@@ -286,7 +272,6 @@ internal fun TimetableDetailsPage(
                     }
                 }
             }
-        }
     }
 }
 

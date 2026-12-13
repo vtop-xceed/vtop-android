@@ -76,15 +76,7 @@ fun GradeHistoryPage(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        SyncingBar(visible = isSyncing)
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-            state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState(),
-            isRefreshing = isSyncing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
-            indicator = {},
-        ) {
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -150,6 +142,5 @@ fun GradeHistoryPage(
                     }
                 }
             }
-        }
     }
 }

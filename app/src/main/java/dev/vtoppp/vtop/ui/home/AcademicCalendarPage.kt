@@ -740,14 +740,7 @@ internal fun AcademicCalendarPage(
 
     var sheetDate by rememberSaveable { mutableStateOf<String?>(null) }
 
-    PullToRefreshBox(
-        state = rememberPullToRefreshState(),
-        isRefreshing = isSyncing,
-        onRefresh = onRefresh,
-        indicator = {},
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            SyncingBar(visible = isSyncing)
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh, syncingBarFirst = false) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -837,7 +830,6 @@ internal fun AcademicCalendarPage(
                     onOpenUpcoming = onOpenUpcoming,
                 )
             }
-        }
     }
 
     val openDate = sheetDate
@@ -922,15 +914,7 @@ internal fun UpcomingExamsPage(
         upcomingItems.filterIsInstance<UpcomingItem.CalendarEvent>()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        SyncingBar(visible = isSyncing)
-        PullToRefreshBox(
-            state = rememberPullToRefreshState(),
-            isRefreshing = isSyncing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
-            indicator = {},
-        ) {
+    AppPageScaffold(isSyncing = isSyncing, onRefresh = onRefresh) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -943,13 +927,7 @@ internal fun UpcomingExamsPage(
                     subtitle = semesterName?.takeIf { it.isNotBlank() },
                     onBack = onBack,
                     trailing = {
-                        Text(
-                            text = formatLastRefreshTimestamp(lastUpdatedMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            textAlign = TextAlign.End,
-                        )
+                        RefreshTimestampText(lastUpdatedMs)
                     },
                 )
 
@@ -1138,7 +1116,6 @@ internal fun UpcomingExamsPage(
                     }
                 }
             }
-        }
     }
 }
 
