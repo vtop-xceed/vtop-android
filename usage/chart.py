@@ -17,9 +17,10 @@ from datetime import date, timedelta
 W, H = 720, 330
 ML, MR, MT, MB = 36, 14, 64, 66
 
-# GitHub dark-theme functional colors (attention, accent, danger, teal scale,
-# severe, done, success, sponsors), ordered so stacked neighbors differ in hue.
-PALETTE = ["#d29922", "#58a6ff", "#f85149", "#39c5cf", "#db6d28", "#bc8cff", "#3fb950", "#f778ba"]
+# GitHub colors with user swaps (muted grey, dark lavender, crimson, vibrant
+# teal, severe orange, done purple, success green, TokyoNight purple),
+# ordered so stacked neighbors differ in hue.
+PALETTE = ["#8b949e", "#8a7cc9", "#dc143c", "#12d6c3", "#db6d28", "#bc8cff", "#3fb950", "#bb9af7"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
