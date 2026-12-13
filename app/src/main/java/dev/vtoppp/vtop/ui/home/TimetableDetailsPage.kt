@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,9 +68,8 @@ internal fun TimetableDetailsPage(
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val uiData = remember(timetable) { buildTimetableUiData(timetable) }
 
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val isDark = surfaceColor.luminance() < 0.5f
-    val isAmoled = isDark && surfaceColor == Color.Black
+    val isDark = dev.vtoppp.vtop.ui.theme.LocalIsDark.current
+    val isAmoled = dev.vtoppp.vtop.ui.theme.LocalIsAmoled.current
 
     val coursePalettes = remember(isDark, isAmoled) {
         when {

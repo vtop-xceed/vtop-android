@@ -3,7 +3,6 @@ package dev.vtoppp.vtop.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 
 /** Surface, foreground, and border colors for an attendance or status badge. */
 data class AttendanceTone(
@@ -66,20 +65,39 @@ object StatusColors {
         isAmoled = isAmoled,
     )
 
-    /** Composable convenience wrapper around [attendanceTone] reading dark/AMOLED state from [MaterialTheme]. */
+    /**
+     * Composable wrapper: danger and good bands follow the active scheme roles
+     * (error / tertiary containers) so wallpaper and custom accents carry through.
+     * The warning band stays explicit hex because Material 3 has no warning role.
+     */
     @Composable
     fun attendanceBadge(percentage: Int): AttendanceTone {
-        val surface = MaterialTheme.colorScheme.surface
-        val isDark = surface.luminance() < 0.5f
-        return attendanceTone(percentage, isDark = isDark, isAmoled = isDark && surface == Color.Black)
+        val scheme = MaterialTheme.colorScheme
+        val isAmoled = LocalIsAmoled.current
+        return when {
+            percentage < 75 -> AttendanceTone(
+                container = scheme.errorContainer,
+                content = scheme.onErrorContainer,
+                border = scheme.error.copy(alpha = if (isAmoled) 0.65f else 0.45f),
+            )
+            percentage >= 80 -> AttendanceTone(
+                container = scheme.tertiaryContainer,
+                content = scheme.onTertiaryContainer,
+                border = scheme.tertiary.copy(alpha = if (isAmoled) 0.60f else 0.45f),
+            )
+            else -> attendanceTone(percentage, isDark = LocalIsDark.current, isAmoled = isAmoled)
+        }
     }
 
-    /** Composable convenience wrapper around [infoTone] reading dark/AMOLED state from [MaterialTheme]. */
+    /** Composable wrapper: informational tone follows the secondary container role. */
     @Composable
     fun infoBadge(): AttendanceTone {
-        val surface = MaterialTheme.colorScheme.surface
-        val isDark = surface.luminance() < 0.5f
-        return infoTone(isDark = isDark, isAmoled = isDark && surface == Color.Black)
+        val scheme = MaterialTheme.colorScheme
+        return AttendanceTone(
+            container = scheme.secondaryContainer,
+            content = scheme.onSecondaryContainer,
+            border = scheme.secondary.copy(alpha = if (LocalIsAmoled.current) 0.65f else 0.45f),
+        )
     }
 
     private fun resolveTone(

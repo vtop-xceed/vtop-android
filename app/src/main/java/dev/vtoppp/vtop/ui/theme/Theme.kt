@@ -120,6 +120,15 @@ private val LightBlueColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFE1E8F0),
     outline = Color(0xFF747775),
     outlineVariant = Color(0xFFC4C7C5),
+    error = Color(0xFFBA1A1A),
+    onError = Color.White,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
+    inverseSurface = Color(0xFF2F3133),
+    inversePrimary = Color(0xFFA8C7FA),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF0F4F9),
+    scrim = Color.Black,
 )
 
 private val DarkBlueColors = darkColorScheme(
@@ -144,9 +153,22 @@ private val DarkBlueColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF333537),
     outline = Color(0xFF8E918F),
     outlineVariant = Color(0xFF444746),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    inverseSurface = Color(0xFFE3E2E6),
+    inversePrimary = Color(0xFF0B57D0),
+    surfaceContainerLowest = Color(0xFF0D0D0F),
+    surfaceContainerLow = Color(0xFF151618),
+    scrim = Color.Black,
 )
 
 val LocalBlurEnabled = androidx.compose.runtime.compositionLocalOf { true }
+
+/** Resolved dark/light and AMOLED state, provided by [VtopTheme] so callers stop guessing from surface luminance. */
+val LocalIsDark = androidx.compose.runtime.compositionLocalOf { true }
+val LocalIsAmoled = androidx.compose.runtime.compositionLocalOf { false }
 
 // Ponytail: true-black surfaces for OLED panels; dynamic/static hues kept
 private fun ColorScheme.amoledSurface(): ColorScheme = copy(
@@ -187,11 +209,24 @@ private fun ColorScheme.withAccent(seed: Color, dark: Boolean): ColorScheme {
     val hsv = seed.hsv()
     val h = hsv[0]
     val s = hsv[1]
+    // Secondary stays in the seed hue at lower saturation; tertiary rotates 60 degrees,
+    // mirroring how tonal palettes derive sibling roles instead of leaving blue behind.
+    val sSecondary = s * 0.55f
+    val hTertiary = (h + 60f) % 360f
+    val sTertiary = s * 0.8f
     return copy(
         primary = Color.hsl(h, s, if (dark) 0.80f else 0.40f),
         onPrimary = Color.hsl(h, s, if (dark) 0.22f else 0.99f),
         primaryContainer = Color.hsl(h, s, if (dark) 0.32f else 0.90f),
         onPrimaryContainer = Color.hsl(h, s, if (dark) 0.90f else 0.18f),
+        secondary = Color.hsl(h, sSecondary, if (dark) 0.70f else 0.40f),
+        onSecondary = Color.hsl(h, sSecondary, if (dark) 0.15f else 0.99f),
+        secondaryContainer = Color.hsl(h, sSecondary, if (dark) 0.30f else 0.90f),
+        onSecondaryContainer = Color.hsl(h, sSecondary, if (dark) 0.90f else 0.18f),
+        tertiary = Color.hsl(hTertiary, sTertiary, if (dark) 0.70f else 0.40f),
+        onTertiary = Color.hsl(hTertiary, sTertiary, if (dark) 0.15f else 0.99f),
+        tertiaryContainer = Color.hsl(hTertiary, sTertiary, if (dark) 0.32f else 0.90f),
+        onTertiaryContainer = Color.hsl(hTertiary, sTertiary, if (dark) 0.90f else 0.18f),
     )
 }
 
@@ -233,7 +268,11 @@ fun VtopTheme(
     }
     val colorScheme: ColorScheme = if (amoled) base.amoledSurface() else base
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalBlurEnabled provides blurEnabled) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalBlurEnabled provides blurEnabled,
+        LocalIsDark provides darkTheme,
+        LocalIsAmoled provides amoled,
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),

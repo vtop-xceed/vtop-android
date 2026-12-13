@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -190,9 +189,7 @@ private fun AttendanceDetailCard(
         label = "chevronRotation",
     )
 
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val isDark = surfaceColor.luminance() < 0.5f
-    val isAmoled = isDark && surfaceColor == Color.Black
+    val isAmoled = dev.vtoppp.vtop.ui.theme.LocalIsAmoled.current
     val percentage = entry.attendancePercentage.toInt()
 
     Surface(
@@ -307,7 +304,7 @@ private fun AttendanceDetailCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         sortedSessions.forEach { session ->
-                            ClassHistoryRow(session = session, isDark = isDark, isAmoled = isAmoled)
+                            ClassHistoryRow(session = session)
                         }
                     }
                 }
@@ -389,18 +386,16 @@ internal fun AttendanceStatBadge(
 @Composable
 private fun ClassHistoryRow(
     session: AttendanceSession,
-    isDark: Boolean,
-    isAmoled: Boolean,
 ) {
     val isPresent = session.status.contains("present", ignoreCase = true)
     val isAbsent = session.status.contains("absent", ignoreCase = true)
     val isOnDuty = session.status.contains("on duty", ignoreCase = true) || session.status.contains("od", ignoreCase = true)
 
     val statusTone = when {
-        isPresent -> StatusColors.attendanceTone(100, isDark, isAmoled)
-        isAbsent -> StatusColors.attendanceTone(0, isDark, isAmoled)
-        isOnDuty -> StatusColors.infoTone(isDark, isAmoled)
-        else -> StatusColors.attendanceTone(75, isDark, isAmoled)
+        isPresent -> StatusColors.attendanceBadge(100)
+        isAbsent -> StatusColors.attendanceBadge(0)
+        isOnDuty -> StatusColors.infoBadge()
+        else -> StatusColors.attendanceBadge(75)
     }
 
     Row(
