@@ -24,8 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.vtoppp.vtop.ui.theme.AppChip
 import dev.vtoppp.vtop.ui.theme.AppDimens
-import androidx.compose.ui.tooling.preview.Preview
-import dev.vtoppp.vtop.ui.theme.VtopTheme
 
 /** Shared header for the home deck-pager sections (Attendance, Upcoming). */
 @Composable
@@ -119,21 +117,6 @@ internal fun DeckEmptyCard(
                 text = body,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Preview(name = "Deck section", widthDp = 400)
-@Composable
-private fun DeckSectionPreview() {
-    VtopTheme {
-        Column {
-            DeckSectionHeader(title = "Attendance", onOpen = {}, countText = "3/9")
-            DeckEmptyCard(
-                title = "No attendance cached yet",
-                body = "Sync when online to load attendance",
-                onClick = {},
             )
         }
     }

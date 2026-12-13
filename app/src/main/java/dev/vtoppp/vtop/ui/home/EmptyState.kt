@@ -33,8 +33,6 @@ import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.Motion
 import dev.vtoppp.vtop.ui.theme.pulseScale
-import androidx.compose.ui.tooling.preview.Preview
-import dev.vtoppp.vtop.ui.theme.VtopTheme
 import androidx.compose.ui.unit.dp
 
 // ponytail: one empty-state shell for every "nothing here yet"; callers pass the copy
@@ -94,18 +92,5 @@ internal fun EmptyState(
                 Text(if (syncing) "Syncing…" else "Sync now")
             }
         }
-    }
-}
-
-@Preview(name = "EmptyState", widthDp = 400, heightDp = 500)
-@Composable
-private fun EmptyStatePreview() {
-    VtopTheme {
-        EmptyState(
-            title = "No marks yet",
-            body = "Marks and grades sync from VTOP when you're online.",
-            onRefresh = {},
-            isSyncing = false,
-        )
     }
 }
