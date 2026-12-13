@@ -2,12 +2,10 @@ package dev.vtoppp.vtop.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import java.security.KeyStore
 
 /**
- * Credential storage. The password lives in EncryptedSharedPreferences, gated
+ * Credential storage. The password lives in the Keystore-encrypted store, gated
  * at the UI level by the app lock, and readable without per-use user auth.
  *
  * Failures never crash the app: bootstrap failures no longer destroy the
@@ -52,7 +50,7 @@ class CredentialVault(
         // outcome instead of assuming every degraded boot is LostCredentials.
         prefs = prefsForTest?.invoke(appContext) ?: run {
             val boot = guardedBootstrap(
-                openEncrypted = ::encryptedPrefs,
+                openEncrypted = ::securePrefs,
                 fallbackPrefs = ::plainPrefs,
                 masterKeyPresent = ::keystoreHasMasterKey,
                 resetStorage = { resetStorage() },
@@ -84,7 +82,7 @@ class CredentialVault(
     val username: String?
         get() = prefs.getString(KEY_USER, null)
 
-    /** Encrypted password stored securely in EncryptedSharedPreferences. */
+    /** Encrypted password stored securely in the Keystore-encrypted store. */
     val password: String?
         get() = prefs.getString(KEY_PASS, null)
 
@@ -114,25 +112,20 @@ class CredentialVault(
      */
     private fun keystoreHasMasterKey(): Boolean = try {
         java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            .containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            .containsAlias(SecureSharedPreferences.DEFAULT_ALIAS)
     } catch (e: Exception) {
         AppLog.d("vault: master-key presence check failed (${e.javaClass.simpleName})")
         true
     }
 
-    private fun encryptedPrefs(): SharedPreferences = EncryptedSharedPreferences.create(
-        appContext,
-        PREFS_NAME,
-        MasterKey.Builder(appContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private fun securePrefs(): SharedPreferences =
+        SecureSharedPreferences.create(appContext, PREFS_NAME, SecureSharedPreferences.DEFAULT_ALIAS)
 
     /** Deletes the corrupted pref file and the master-key alias. Best effort. */
     private fun resetStorage() {
         try {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                .deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                .deleteEntry(SecureSharedPreferences.DEFAULT_ALIAS)
         } catch (e: Exception) {
             AppLog.d("vault: master-key delete failed (${e.javaClass.simpleName})")
         }

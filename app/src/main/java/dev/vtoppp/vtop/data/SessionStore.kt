@@ -2,8 +2,6 @@ package dev.vtoppp.vtop.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 
 /**
  * Encrypted, credential-free snapshot of the last live VTOP session: the
@@ -92,7 +90,7 @@ class SessionStore(
     /** Guarded bootstrap shared with [CredentialVault]: retries, then falls back or resets only when the master key is provably gone. */
     private fun bootstrapStorage(): SharedPreferences =
         guardedBootstrap(
-            openEncrypted = ::encryptedPrefs,
+            openEncrypted = ::securePrefs,
             fallbackPrefs = ::plainPrefs,
             masterKeyPresent = ::keystoreHasMasterKey,
             resetStorage = { resetStorage() },
@@ -108,15 +106,8 @@ class SessionStore(
         true
     }
 
-    private fun encryptedPrefs(): SharedPreferences = EncryptedSharedPreferences.create(
-        appContext,
-        PREFS_NAME,
-        MasterKey.Builder(appContext, MASTER_KEY_ALIAS)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private fun securePrefs(): SharedPreferences =
+        SecureSharedPreferences.create(appContext, PREFS_NAME, MASTER_KEY_ALIAS)
 
     /** Deletes the corrupted pref file and this store's master-key alias. Best effort. */
     private fun resetStorage() {
