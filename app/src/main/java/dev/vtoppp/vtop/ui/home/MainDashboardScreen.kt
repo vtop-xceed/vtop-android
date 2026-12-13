@@ -6,9 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -18,47 +16,34 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toPath
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,18 +53,13 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,7 +81,6 @@ import dev.vtoppp.vtop.data.UserProfile
 import dev.vtoppp.vtop.data.sharedLightweightHttpClient
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppPalette
-import dev.vtoppp.vtop.ui.theme.StatusColors
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
@@ -1195,187 +1174,12 @@ fun MainDashboardScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun RebuildingScreen(
-        step: String,
-        progress: Float,
-        onViewLogs: () -> Unit,
-        modifier: Modifier = Modifier,
-) {
-    Box(
-            modifier =
-                    modifier.fillMaxSize()
-                            .padding(AppDimens.SheetHorizontal)
-                            .padding(bottom = AppDimens.FloatingNavClearance),
-            contentAlignment = Alignment.Center,
-    ) {
-        Card(
-                shape = MaterialTheme.shapes.extraLarge,
-                colors =
-                        CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier.fillMaxWidth(0.92f),
-        ) {
-            Column(
-                    modifier =
-                            Modifier.fillMaxWidth()
-                                    .padding(horizontal = AppDimens.SheetHorizontal, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-            ) {
-                CircularWavyProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(64.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-                Spacer(Modifier.height(20.dp))
-                Text(
-                        text = "Rebuilding VTOP database…",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(AppDimens.CompactGap))
-                Text(
-                        text = step.ifBlank { "Synchronizing database records…" },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(20.dp))
-                LinearWavyProgressIndicator(
-                        progress = { progress.coerceIn(0f, 1f) },
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(MaterialTheme.shapes.extraSmall),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-                Spacer(Modifier.height(AppDimens.CompactGap))
-                Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                            text = "Progress",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                    )
-                    Text(
-                            text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(Modifier.height(AppDimens.SheetBottom))
-                FilledTonalButton(
-                        onClick = onViewLogs,
-                        shapes = ButtonDefaults.shapes(),
-                ) {
-                    Icon(
-                            painter = painterResource(R.drawable.ic_code),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(AppDimens.CompactGap))
-                    Text("View live logs in Settings")
-                }
-            }
-        }
-    }
-}
 
 /**
  * Organic shape card holding an intriguing campus question. Maintains its 1:1 aspect ratio so the
  * shape is never distorted, covering the question background. Shows only the question in the box;
  * user can tap it to cycle questions and shapes.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FloatingDashboardNavBar(
-        selectedTab: Int,
-        onTabSelected: (Int) -> Unit,
-        modifier: Modifier = Modifier,
-) {
-    Surface(
-            modifier = modifier.padding(horizontal = 28.dp).height(64.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-            tonalElevation = 8.dp,
-            shadowElevation = 12.dp,
-            border =
-                    BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                    ),
-    ) {
-        Row(
-                modifier =
-                        Modifier.fillMaxSize()
-                                .padding(horizontal = AppDimens.CompactGap, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
-                verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val items =
-                    listOf(
-                            Pair(R.drawable.ic_home, "Home"),
-                            Pair(R.drawable.ic_calendar, "Academic Calendar"),
-                            Pair(R.drawable.ic_grade, "Marks"),
-                            Pair(R.drawable.ic_settings, "Settings"),
-                    )
-
-            items.forEachIndexed { index, (iconRes, label) ->
-                val isSelected = selectedTab == index
-                val iconScale by
-                        animateFloatAsState(
-                                targetValue = if (isSelected) 1.15f else 1f,
-                                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                label = "tab_icon_$index",
-                        )
-
-                IconToggleButton(
-                        checked = isSelected,
-                        onCheckedChange = { onTabSelected(index) },
-                        shapes =
-                                IconButtonDefaults.toggleableShapes(
-                                        shape = CircleShape,
-                                        pressedShape = CircleShape,
-                                        checkedShape = CircleShape,
-                                ),
-                        colors =
-                                IconButtonDefaults.iconToggleButtonColors(
-                                        containerColor = Color.Transparent,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        checkedContainerColor =
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                        checkedContentColor =
-                                                MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                        modifier = Modifier.height(48.dp).weight(1f).padding(horizontal = 4.dp),
-                ) {
-                    Icon(
-                            painter = painterResource(iconRes),
-                            contentDescription = label,
-                            modifier =
-                                    Modifier.size(24.dp).graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    },
-                    )
-                }
-            }
-        }
-    }
-}
 
 // ponytail: fast lightweight ping to GitHub releases API; checks connectivity and updates
 internal suspend fun pingGitHubRelease(): Boolean =
@@ -1402,233 +1206,4 @@ internal suspend fun pingGitHubRelease(): Boolean =
  * success or full failure the result label stays visible for 3 seconds, then collapses to a green
  * or red dot. Tapping the dot re-expands the label for 4s.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun FluidStatusPill(
-        isReady: Boolean,
-        label: String,
-        readyLabel: String,
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-        isError: Boolean = false,
-        readyIcon: Int = R.drawable.ic_check,
-) {
-    var userToggled by remember { mutableStateOf(false) }
-    // Terminal states (ready or failure) keep the result label visible for 3s,
-    // then collapse to a colored dot. Ongoing stages always stay expanded.
-    var terminalVisible by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isReady, isError) {
-        if (isReady || isError) {
-            terminalVisible = true
-            delay(3000L)
-            terminalVisible = false
-        } else {
-            terminalVisible = false
-        }
-    }
-
-    LaunchedEffect(userToggled) {
-        if (userToggled) {
-            delay(4000L)
-            userToggled = false
-        }
-    }
-
-    val showExpanded = (!isReady && !isError) || terminalVisible || userToggled
-    val pillColorEffects = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-
-    val backgroundColor by
-            animateColorAsState(
-                    targetValue =
-                            when {
-                                isError -> MaterialTheme.colorScheme.errorContainer
-                                isReady && !userToggled -> StatusColors.Success
-                                isReady && userToggled -> MaterialTheme.colorScheme.primaryContainer
-                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                    animationSpec = pillColorEffects,
-                    label = "pillBg",
-            )
-
-    val contentColor by
-            animateColorAsState(
-                    targetValue =
-                            when {
-                                isError -> MaterialTheme.colorScheme.onErrorContainer
-                                isReady && !userToggled -> Color.White
-                                isReady && userToggled ->
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    animationSpec = pillColorEffects,
-                    label = "pillContent",
-            )
-
-    val pillFadeEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val pillScaleSpatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-
-    Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-                    modifier.animateContentSize(
-                                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                            )
-                            .clip(CircleShape)
-                            .background(backgroundColor)
-                            .clickable(
-                                    onClickLabel = if (isReady) readyLabel else label,
-                            ) {
-                                if (isReady || isError) {
-                                    userToggled = !userToggled
-                                }
-                                onClick()
-                            },
-    ) {
-        AnimatedContent(
-                targetState = showExpanded,
-                transitionSpec = {
-                    fadeIn(pillFadeEffects) +
-                            scaleIn(pillScaleSpatial) togetherWith
-                            fadeOut(pillFadeEffects) +
-                            scaleOut(pillFadeEffects)
-                },
-                label = "pillContent",
-        ) { expanded ->
-            if (expanded) {
-                Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                                Modifier.height(20.dp).padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    MorphingStatusIcon(
-                            isReady = isReady,
-                            isError = isError,
-                            contentColor = contentColor,
-                            readyLabel = readyLabel,
-                            readyIcon = readyIcon,
-                            modifier = Modifier.size(10.dp),
-                    )
-
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                            text = if (isReady) readyLabel else label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                    )
-                }
-            } else {
-                // Settled dot: green for ready, red for failure (background is the dot).
-                Box(modifier = Modifier.size(8.dp))
-            }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun OrganicQuestionCard(
-        modifier: Modifier = Modifier,
-) {
-    var questionIndex by remember { mutableIntStateOf(SessionGreeting.questionIndex) }
-    var shapeIndex by remember { mutableIntStateOf(SessionGreeting.shapeIndex) }
-    var previousShapeIndex by remember { mutableIntStateOf(shapeIndex) }
-    val currentQuestion = IntriguingQuestions[questionIndex.coerceIn(IntriguingQuestions.indices)]
-    val morphProgress = remember { androidx.compose.animation.core.Animatable(1f) }
-    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(shapeIndex) {
-        if (shapeIndex == previousShapeIndex) return@LaunchedEffect
-        morphProgress.snapTo(0f)
-        morphProgress.animateTo(1f, spatialSpec)
-        previousShapeIndex = shapeIndex
-    }
-    val morph =
-            remember(previousShapeIndex, shapeIndex) {
-                androidx.graphics.shapes.Morph(
-                        QuestionCardShapes[previousShapeIndex.coerceIn(QuestionCardShapes.indices)],
-                        QuestionCardShapes[shapeIndex.coerceIn(QuestionCardShapes.indices)],
-                )
-            }
-    val rawPath = remember { androidx.compose.ui.graphics.Path() }
-    val shapeColor = MaterialTheme.colorScheme.secondaryContainer
-    val interactionSource = remember {
-        androidx.compose.foundation.interaction.MutableInteractionSource()
-    }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by
-            animateFloatAsState(
-                    targetValue = if (isPressed) 0.94f else 1f,
-                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-                    label = "questionPress",
-            )
-
-    Box(
-            modifier = modifier,
-            contentAlignment = Alignment.CenterEnd,
-    ) {
-        Box(
-                modifier =
-                        Modifier.wrapContentSize(align = Alignment.CenterEnd, unbounded = true)
-                                .requiredSize(118.dp)
-                                .aspectRatio(1f)
-                                .graphicsLayer {
-                                    scaleX = pressScale
-                                    scaleY = pressScale
-                                }
-                                .drawBehind {
-                                    rawPath.rewind()
-                                    morph.toPath(morphProgress.value, rawPath)
-                                    val matrix = androidx.compose.ui.graphics.Matrix()
-                                    matrix.scale(size.width, size.height)
-                                    rawPath.transform(matrix)
-                                    val bounds = rawPath.getBounds()
-                                    rawPath.translate(
-                                            androidx.compose.ui.geometry.Offset(
-                                                    size.width / 2f - bounds.center.x,
-                                                    size.height / 2f - bounds.center.y,
-                                            ),
-                                    )
-                                    drawPath(rawPath, shapeColor)
-                                }
-                                .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null
-                                ) {
-                                    // user presses it if it feels intriguing
-                                    questionIndex = (questionIndex + 1) % IntriguingQuestions.size
-                                    shapeIndex = (shapeIndex + 1) % QuestionCardShapes.size
-                                },
-                contentAlignment = Alignment.Center,
-        ) {
-            val questionSlideSpatial = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
-            val questionFadeEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            Box(
-                    modifier = Modifier.fillMaxSize().padding(AppDimens.CompactPadding),
-                    contentAlignment = Alignment.Center,
-            ) {
-                AnimatedContent(
-                        targetState = currentQuestion,
-                        transitionSpec = {
-                            (slideInVertically(questionSlideSpatial) { it / 3 } +
-                                    fadeIn(questionFadeEffects)) togetherWith
-                                    (slideOutVertically(questionSlideSpatial) { -it / 3 } +
-                                            fadeOut(questionFadeEffects))
-                        },
-                        label = "questionText",
-                ) { question ->
-                    Text(
-                            text = question,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            textAlign = TextAlign.Center,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
-}
