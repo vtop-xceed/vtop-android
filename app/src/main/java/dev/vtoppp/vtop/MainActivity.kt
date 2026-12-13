@@ -298,6 +298,7 @@ private fun Root(
     LaunchedEffect(Unit) {
         loginVm.state.collect { s ->
                 if (s is LoginUiState.Success) {
+                    UserDatabase.activateUser(s.authorizedId)
                     authorizedId = s.authorizedId
                     // First sign-in on a device with the app lock on: the
                     // fingerprint is the lock, so a PIN is only asked for when
@@ -399,6 +400,7 @@ private fun Root(
             val s = loginState
             if (s is LoginUiState.Failure && !loginVm.hasLiveSession()) {
                 if (s.error is VtopError.CredentialsRejected) {
+                    UserDatabase.activateUser(null)
                     authorizedId = null
                     vaultBanner = s.error.message
                     phase = BootPhase.Login
@@ -409,6 +411,7 @@ private fun Root(
                         val offlineId = cachedOfflineId
                         if (offlineId != null) {
                             AppLog.d("offline: opening cached app with seeded identity")
+                            UserDatabase.activateUser(offlineId)
                             authorizedId = offlineId
                             phase = BootPhase.Auto
                             return@LaunchedEffect

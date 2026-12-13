@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
@@ -453,6 +454,52 @@ object UserDatabase {
     private val _dbVersionFlow = MutableStateFlow(0L)
     val dbVersionFlow: StateFlow<Long> = _dbVersionFlow.asStateFlow()
 
+    private val _activeRegNoFlow = MutableStateFlow<String?>(null)
+    val activeRegNoFlow: StateFlow<String?> = _activeRegNoFlow.asStateFlow()
+
+    private val flowLock = Any()
+
+    /** Pure guard so the switch logic is unit-testable without SQLite. */
+    internal fun writerAccepted(active: String?, writer: String?): Boolean =
+        active == null || writer.isNullOrBlank() || active == writer
+
+    private fun acceptsWriter(writer: String?): Boolean =
+        writerAccepted(_activeRegNoFlow.value, writer)
+
+    // Caller must hold [flowLock] when pairing a clear with an active-user change.
+    private fun clearMemoryFlows() {
+        _profileFlow.value = null
+        _timetableFlow.value = emptyList()
+        _academicSummaryFlow.value = null
+        _gradeHistoryFlow.value = emptyList()
+        _marksFlow.value = emptyList()
+        _semesterResultsFlow.value = emptyList()
+        _attendanceSessionsFlow.value = emptyList()
+        _attendanceFlow.value = emptyList()
+        _calendarEventsFlow.value = emptyList()
+        _calendarSemesterIdFlow.value = null
+        _calendarSemesterNameFlow.value = null
+        _examScheduleFlow.value = emptyList()
+        _semestersFlow.value = emptyList()
+        bumpRevision()
+    }
+
+    /**
+     * Switches the in-memory user context. A different (or null) id clears every
+     * user flow synchronously so the next composition never flashes the previous
+     * user's lists; the same id is a no-op so same-user re-login keeps its cache.
+     * Calendar rows carry no regNo (shared table), so they only get the clear.
+     */
+    fun activateUser(regNo: String?) {
+        synchronized(flowLock) {
+            val next = regNo?.takeIf { it.isNotBlank() }
+            if (_activeRegNoFlow.value == next) return
+            _activeRegNoFlow.value = next
+            clearMemoryFlows()
+            _isSyncingFlow.value = false
+        }
+    }
+
     private val LEGACY_BOGUS_START_TIMES = setOf("08:00", "09:00", "11:00", "14:00", "15:00", "16:00")
     private val DAY_CUTOFF_TIME: LocalTime = LocalTime.of(22, 0)
     private val DAY_NAMES = arrayOf("", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -470,7 +517,7 @@ object UserDatabase {
     }
 
     private fun bumpRevision() {
-        _dbVersionFlow.value += 1L
+        _dbVersionFlow.update { it + 1L }
     }
 
     fun setSyncing(syncing: Boolean) {
@@ -512,6 +559,7 @@ object UserDatabase {
 
     fun loadAllCached(regNo: String) {
         if (regNo.isBlank()) return
+        activateUser(regNo)
         loadProfile(regNo)
         loadSemesters(regNo)
         loadTimetable(regNo)
@@ -545,7 +593,7 @@ object UserDatabase {
             put("updated_at_ms", profile.updatedAtMs)
         }
         db.insertWithOnConflict("user_profile", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
-        _profileFlow.value = profile
+        if (acceptsWriter(profile.regNo)) _profileFlow.value = profile
     }
 
     fun loadProfile(regNo: String): UserProfile? {
@@ -573,7 +621,7 @@ object UserDatabase {
                     photoUrl = c.getString(c.getColumnIndexOrThrow("photo_url")) ?: "",
                     updatedAtMs = c.getLong(c.getColumnIndexOrThrow("updated_at_ms")),
                 )
-                _profileFlow.value = profile
+                if (acceptsWriter(profile.regNo)) _profileFlow.value = profile
                 profile
             } else {
                 null
@@ -599,7 +647,7 @@ object UserDatabase {
                 }
             }
         }
-        _semestersFlow.value = semesters
+        if (acceptsWriter(regNo)) _semestersFlow.value = semesters
     }
 
     fun loadSemesters(regNo: String): List<SemesterAttended> {
@@ -622,7 +670,7 @@ object UserDatabase {
             }
         }
         if (list.isNotEmpty()) {
-            _semestersFlow.value = list
+            if (acceptsWriter(regNo)) _semestersFlow.value = list
         }
         return list
     }
@@ -703,7 +751,7 @@ object UserDatabase {
         }
         val latestSem = getLatestSemesterId(regNo)
         if (latestSem == null || semId == latestSem) {
-            _attendanceFlow.value = entries
+            if (acceptsWriter(regNo)) _attendanceFlow.value = entries
         }
         bumpRevision()
     }
@@ -752,7 +800,7 @@ object UserDatabase {
             }
         }
         if (latestSem == null || semId == latestSem) {
-            _attendanceFlow.value = list
+            if (acceptsWriter(regNo)) _attendanceFlow.value = list
         }
         return list
     }
@@ -820,7 +868,7 @@ object UserDatabase {
         }
         val latestSem = getLatestSemesterId(regNo)
         if (latestSem == null || semId == latestSem) {
-            _timetableFlow.value = entries
+            if (acceptsWriter(regNo)) _timetableFlow.value = entries
         }
         bumpRevision()
     }
@@ -890,7 +938,7 @@ object UserDatabase {
                 )
             }
             if (latestSem == null || semId == latestSem) {
-                _timetableFlow.value = list
+                if (acceptsWriter(regNo)) _timetableFlow.value = list
             }
             list
         }
@@ -1075,7 +1123,7 @@ object UserDatabase {
                     put("updated_at_ms", summary.updatedAtMs)
                 }
                 db.insertWithOnConflict("academic_summary", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
-                _academicSummaryFlow.value = summary
+                if (acceptsWriter(summary.regNo)) _academicSummaryFlow.value = summary
             }
 
             if (grades.isNotEmpty()) {
@@ -1102,7 +1150,7 @@ object UserDatabase {
                         stmt.executeInsert()
                     }
                 }
-                _gradeHistoryFlow.value = grades
+                if (acceptsWriter(regNo)) _gradeHistoryFlow.value = grades
             }
         }
     }
@@ -1128,7 +1176,7 @@ object UserDatabase {
                     fCount = c.getInt(c.getColumnIndexOrThrow("f_count")),
                     updatedAtMs = c.getLong(c.getColumnIndexOrThrow("updated_at_ms")),
                 )
-                _academicSummaryFlow.value = summary
+                if (acceptsWriter(summary.regNo)) _academicSummaryFlow.value = summary
             }
         }
 
@@ -1159,7 +1207,7 @@ object UserDatabase {
                 )
             }
         }
-        _gradeHistoryFlow.value = list
+        if (acceptsWriter(regNo)) _gradeHistoryFlow.value = list
         return summary to list
     }
 
@@ -1245,7 +1293,7 @@ object UserDatabase {
         }
         // Only publish full-user queries to _marksFlow; per-semester lookups must not drop sibling semesters.
         if (semesterSubId.isNullOrBlank()) {
-            _marksFlow.value = list
+            if (acceptsWriter(regNo)) _marksFlow.value = list
         }
         return list
     }
@@ -1338,7 +1386,7 @@ object UserDatabase {
                 )
             }
         }
-        _attendanceSessionsFlow.value = list
+        if (acceptsWriter(regNo)) _attendanceSessionsFlow.value = list
         return list
     }
 
@@ -1361,7 +1409,7 @@ object UserDatabase {
                 )
             }
         }
-        _semesterResultsFlow.value = list
+        if (acceptsWriter(regNo)) _semesterResultsFlow.value = list
         return list
     }
 
@@ -1609,7 +1657,7 @@ object UserDatabase {
             }
         }
         if (semesterSubId.isNullOrBlank()) {
-            _examScheduleFlow.value = list
+            if (acceptsWriter(regNo)) _examScheduleFlow.value = list
         }
         return list
     }
@@ -1642,7 +1690,8 @@ object UserDatabase {
      * When [regNo] is null or blank, clears all user records.
      */
     fun purgeDatabase(regNo: String? = null) {
-        val db = helper?.writableDatabase ?: return
+        val db = helper?.writableDatabase
+        if (db != null) {
         try {
             db.inTransaction {
                 if (regNo.isNullOrBlank()) {
@@ -1675,19 +1724,10 @@ object UserDatabase {
         } catch (e: Exception) {
             AppLog.d("db: purgeDatabase failed: ${e.message}")
         }
-        _profileFlow.value = null
-        _timetableFlow.value = emptyList()
-        _academicSummaryFlow.value = null
-        _gradeHistoryFlow.value = emptyList()
-        _marksFlow.value = emptyList()
-        _semesterResultsFlow.value = emptyList()
-        _attendanceSessionsFlow.value = emptyList()
-        _attendanceFlow.value = emptyList()
-        _calendarEventsFlow.value = emptyList()
-        _calendarSemesterIdFlow.value = null
-        _calendarSemesterNameFlow.value = null
-        _examScheduleFlow.value = emptyList()
-        _semestersFlow.value = emptyList()
-        bumpRevision()
+        }
+        synchronized(flowLock) {
+            _activeRegNoFlow.value = null
+            clearMemoryFlows()
+        }
     }
 }
