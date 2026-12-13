@@ -35,7 +35,7 @@ object SectionParser {
         if (html.isBlank()) return emptyList()
         return try {
             val document = Jsoup.parse(html)
-            val root = document.body() ?: document
+            val root = document.body()
             val blocks = mutableListOf<SectionBlock>()
             visitChildren(root, blocks)
             blocks

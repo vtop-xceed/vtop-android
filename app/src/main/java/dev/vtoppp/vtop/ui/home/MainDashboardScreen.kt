@@ -425,8 +425,8 @@ fun MainDashboardScreen(
                     val isNextUp = codeClean == nextCode
                     val activeSlotItem =
                             when {
-                                isRunning -> runningClass!!
-                                isNextUp -> nextClass!!
+                                isRunning -> runningClass
+                                isNextUp -> nextClass
                                 else -> classEntry
                             }
                     todaySubjects.add(
