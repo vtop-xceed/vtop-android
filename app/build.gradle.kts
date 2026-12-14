@@ -39,8 +39,8 @@ android {
         applicationId = "dev.vtoppp.vtop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "0.5.7"
+        versionCode = 38
+        versionName = "0.5.7.1"
     }
 
     buildTypes {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -539,8 +540,8 @@ internal fun UpcomingExamsPage(
                                         examSession = e.examSession,
                                         emphasize = isNext,
                                         modifier = Modifier
-                                            .width(102.dp)
-                                            .height(98.dp),
+                                            .width(112.dp)
+                                            .defaultMinSize(minHeight = 96.dp),
                                     )
                                 }
                             }

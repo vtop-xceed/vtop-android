@@ -6,17 +6,18 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
@@ -108,13 +109,14 @@ internal fun UpcomingCarouselSection(
                 contentPadding = PaddingValues(horizontal = 40.dp),
                 beyondViewportPageCount = 1,
                 pageSpacing = (-6).dp,
+                verticalAlignment = Alignment.CenterVertically,
                 flingBehavior = PagerDefaults.flingBehavior(
                     pagerState,
                     snapAnimationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(128.dp),
+                    .wrapContentHeight(),
             ) { pageIndex ->
                 val item = upcomingItems[pageIndex]
                 val isOngoing = (item as? UpcomingItem.Exam)?.isOngoing == true
@@ -167,7 +169,8 @@ internal fun UpcomingCarouselSection(
                         }
                     },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 132.dp)
                         .pagerDeckLayer(pagerState, pageIndex),
                     shape = MaterialTheme.shapes.largeIncreased,
                     colors = CardDefaults.cardColors(containerColor = containerColor),
@@ -207,7 +210,8 @@ private fun UpcomingExamCardContent(
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 132.dp)
             .padding(horizontal = AppDimens.CardPadding, vertical = AppDimens.CompactPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -295,7 +299,7 @@ private fun UpcomingExamCardContent(
             }
         }
 
-        // Right Block: Date -> highlighted Reporting Time pill -> Venue / Venue TBA
+        // Right Block: Date -> highlighted Reporting Time pill -> Venue / Venue TBA + Seat
         ExamRightScheduleBadge(
             dateShort = dateShort,
             reportingTime = entry.reportingTime,
@@ -305,11 +309,20 @@ private fun UpcomingExamCardContent(
             examSession = entry.examSession,
             emphasize = isCenter && (item.isNextClosest || item.isOngoing),
             modifier = Modifier
-                .width(102.dp)
-                .fillMaxHeight(),
+                .width(112.dp)
+                .defaultMinSize(minHeight = 104.dp),
         )
     }
 }
+
+internal fun formatExamSeatSummary(seatNo: String, seatLocation: String): String =
+    buildString {
+        if (seatNo.isNotBlank()) append("Seat $seatNo")
+        if (seatLocation.isNotBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append(seatLocation)
+        }
+    }
 
 @Composable
 internal fun ExamRightScheduleBadge(
@@ -323,93 +336,94 @@ internal fun ExamRightScheduleBadge(
     modifier: Modifier = Modifier,
 ) {
     val hasVenue = venue.isNotBlank()
+    val seatSummary = remember(seatNo, seatLocation) { formatExamSeatSummary(seatNo, seatLocation) }
+    val hasSeat = seatSummary.isNotBlank()
+    val hasLocationInfo = hasVenue || hasSeat
     val boxBg = when {
-        hasVenue && emphasize -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        hasVenue -> MaterialTheme.colorScheme.surfaceContainerHighest
+        hasLocationInfo && emphasize -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        hasLocationInfo -> MaterialTheme.colorScheme.surfaceContainerHighest
         else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
     }
     val boxFg = MaterialTheme.colorScheme.onSurface
-    val seatSummary = buildString {
-        if (seatNo.isNotBlank()) append("Seat $seatNo")
-        if (seatLocation.isNotBlank()) {
-            if (isNotEmpty()) append(" · ")
-            append(seatLocation)
-        }
-    }
 
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = boxBg,
         border = BorderStroke(
             1.dp,
-            if (hasVenue && emphasize) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasVenue) 0.35f else 0.22f),
+            if (hasLocationInfo && emphasize) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hasLocationInfo) 0.35f else 0.22f),
         ),
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = dateShort ?: examSession.ifBlank { "SOON" },
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = boxFg,
-                maxLines = 1,
-            )
+        Box(contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = dateShort ?: examSession.ifBlank { "SOON" },
+                    style = MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = boxFg,
+                    maxLines = 1,
+                )
 
-            if (reportingTime.isNotBlank()) {
+                if (reportingTime.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    ) {
+                        Text(
+                            text = reportingTime,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                ) {
+
+                if (hasVenue) {
                     Text(
-                        text = reportingTime,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        text = venue,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
+                        fontWeight = FontWeight.Black,
+                        color = if (emphasize) MaterialTheme.colorScheme.primary else boxFg,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Text(
+                        text = "Venue TBA",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.outline,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
-            }
 
-            Spacer(Modifier.height(4.dp))
-
-            if (hasVenue) {
-                Text(
-                    text = venue,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Black,
-                    color = if (emphasize) MaterialTheme.colorScheme.primary else boxFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                if (seatSummary.isNotBlank()) {
+                if (hasSeat) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = seatSummary,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                 }
-            } else {
-                Text(
-                    text = "Venue TBA",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.outline,
-                    maxLines = 1,
-                )
             }
         }
     }
@@ -430,7 +444,8 @@ private fun UpcomingCalendarCardContent(
 
     Row(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 132.dp)
             .padding(horizontal = AppDimens.CardPadding, vertical = AppDimens.CompactPadding),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -507,39 +522,41 @@ private fun UpcomingCalendarCardContent(
             color = if (isCenter) pillBg.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerHighest,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
             modifier = Modifier
-                .width(92.dp)
-                .fillMaxHeight(),
+                .width(96.dp)
+                .defaultMinSize(minHeight = 104.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val dayNumLabel = if (startParsed != null && endParsed != null && row.dayCount > 1 && startParsed.month == endParsed.month) {
-                    "${startParsed.dayOfMonth}–${endParsed.dayOfMonth}"
-                } else if (startParsed != null) {
-                    startParsed.dayOfMonth.toString()
-                } else {
-                    dateLabel
-                }
-                val monthLabel = startParsed?.format(MONTH_SHORT_UPPER_FORMATTER)?.uppercase(Locale.US) ?: ""
-                Text(
-                    text = dayNumLabel,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Black,
-                    color = if (isCenter) pillFg else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                if (monthLabel.isNotBlank()) {
+            Box(contentAlignment = Alignment.Center) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val dayNumLabel = if (startParsed != null && endParsed != null && row.dayCount > 1 && startParsed.month == endParsed.month) {
+                        "${startParsed.dayOfMonth}–${endParsed.dayOfMonth}"
+                    } else if (startParsed != null) {
+                        startParsed.dayOfMonth.toString()
+                    } else {
+                        dateLabel
+                    }
+                    val monthLabel = startParsed?.format(MONTH_SHORT_UPPER_FORMATTER)?.uppercase(Locale.US) ?: ""
                     Text(
-                        text = if (row.dayCount > 1) "$monthLabel · ${row.dayCount}d" else monthLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = if (isCenter) pillFg.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = dayNumLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Black,
+                        color = if (isCenter) pillFg else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
+                    if (monthLabel.isNotBlank()) {
+                        Text(
+                            text = if (row.dayCount > 1) "$monthLabel · ${row.dayCount}d" else monthLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCenter) pillFg.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

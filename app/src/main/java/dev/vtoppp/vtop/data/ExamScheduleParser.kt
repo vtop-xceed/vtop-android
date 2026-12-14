@@ -11,7 +11,9 @@ object ExamScheduleParser {
 
     private val PLACEHOLDERS = setOf(
         "", "-", "--", "---", "n/a", "na", "nil", "tbd", "tba",
-        "not allotted", "not allocated", "not available", "to be announced", "null",
+        "not allotted", "not alloted", "not yet allotted", "not allocated",
+        "not allocated yet", "not available", "to be announced",
+        "yet to be allotted", "yet to be announced", "null",
     )
 
     private val TIME_SPLIT_REGEX = Regex("""\s*(?:-|–|—|\bto\b)\s*""", RegexOption.IGNORE_CASE)
@@ -162,8 +164,8 @@ object ExamScheduleParser {
                     reporting = lower.indexOfFirst { it.contains("reporting") },
                     examTime = idx(fallback.examTime) { it.contains("exam time") || (it.contains("time") && !it.contains("reporting")) },
                     venue = idx(fallback.venue) { it.contains("venue") || it.contains("room") },
-                    seatLocation = lower.indexOfFirst { it.contains("seat location") || it == "location" },
-                    seatNo = lower.indexOfFirst { it.contains("seat no") || (it.contains("seat") && !it.contains("location")) },
+                    seatLocation = lower.indexOfFirst { it.contains("seat location") || it.contains("seat loc") || it == "location" },
+                    seatNo = lower.indexOfFirst { it.contains("seat no") || (it.contains("seat") && !it.contains("location") && !it.contains("seat loc")) },
                 )
             }
 

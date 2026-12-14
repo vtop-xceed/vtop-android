@@ -398,6 +398,7 @@ class HomeViewModel(
                 .map { it.semesterSubId }
             val seeded = (
                 listOfNotNull(
+                    UserDatabase.getLatestTimetableSemesterId(authorizedId),
                     ensureLatestSemesterId(),
                     UserDatabase.calendarSemesterIdFlow.value,
                 ) + stored
@@ -947,7 +948,8 @@ class HomeViewModel(
             force = force,
             ttlMs = ACTIVE_FRESH_TTL_MS,
             lastUpdatedMs = {
-                val latestSem = UserDatabase.getLatestSemesterId(authorizedId)
+                val latestSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
+                    ?: UserDatabase.getLatestSemesterId(authorizedId)
                 UserDatabase.loadExamScheduleUpdatedAtMs(authorizedId, latestSem)
             },
         ) {
