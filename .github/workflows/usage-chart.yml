@@ -2,8 +2,8 @@ name: Usage chart
 
 on:
   schedule:
-    # 04:17 UTC, after the daily 03:17 UTC agg_daily roll-up in usage/src/index.js
-    - cron: "17 4 * * *"
+    # 00:00 IST (18:30 UTC), after the daily 03:17 UTC agg_daily roll-up in usage/src/index.js
+    - cron: "30 18 * * *"
   workflow_dispatch:
 
 permissions:
