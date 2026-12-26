@@ -661,10 +661,13 @@ private fun ThemeModeChips(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) 
                     inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     inactiveContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
+                icon = {},
                 label = {
                     Text(
                         text = labelOf(mode),
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
                         fontWeight = if (mode == themeMode) FontWeight.Bold else FontWeight.Medium,
                     )
                 },
