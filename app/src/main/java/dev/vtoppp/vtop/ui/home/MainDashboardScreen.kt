@@ -210,10 +210,116 @@ fun MainDashboardScreen(
         }
     }
 
+    val liveAttendance by UserDatabase.attendanceFlow.collectAsStateWithLifecycle()
+    val semesters by UserDatabase.semestersFlow.collectAsStateWithLifecycle()
+    val dbRevision by UserDatabase.dbVersionFlow.collectAsStateWithLifecycle()
+    val derivedLatestSemesterId =
+            remember(semesters) { semesters.maxOfOrNull { it.semesterSubId } }
+    val latestSemesterId by
+            produceState(
+                    initialValue = derivedLatestSemesterId,
+                    derivedLatestSemesterId,
+                    authorizedId,
+                    dbRevision,
+            ) {
+                value =
+                        derivedLatestSemesterId
+                                ?: withContext(Dispatchers.IO) {
+                                    UserDatabase.getLatestSemesterId(authorizedId)
+                                }
+            }
+
+    // Home keeps the existing layout and uses the default timetable when it has slots.
+    // If it is empty, fall back to the newest other semester with cached timetable data.
+    val homeTimetable by
+            produceState<List<TimetableEntry>>(
+                    initialValue = storedTimetable,
+                    storedTimetable,
+                    semesters,
+                    authorizedId,
+                    dbRevision,
+            ) {
+                value =
+                        if (storedTimetable.isNotEmpty()) {
+                            storedTimetable
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                val candidateIds =
+                                        (semesters.map { it.semesterSubId } +
+                                                UserDatabase.getLatestTimetableSemesterId(authorizedId))
+                                                .filterNotNull()
+                                                .distinct()
+                                candidateIds.firstNotNullOfOrNull { semesterId ->
+                                    UserDatabase.loadTimetable(
+                                            authorizedId,
+                                            semesterId,
+                                    ).takeIf { it.isNotEmpty() }
+                                }.orEmpty()
+                            }
+                        }
+            }
+
+    LaunchedEffect(semesters, pill.kind, storedTimetable.isEmpty()) {
+        if (pill.kind == PillKind.Ready && storedTimetable.isEmpty()) {
+            if (semesters.isEmpty()) {
+                val cachedSemesterId =
+                        withContext(Dispatchers.IO) {
+                                UserDatabase.getLatestTimetableSemesterId(authorizedId)
+                        }
+                onEnsureTimetable(cachedSemesterId ?: latestSemesterId)
+            } else {
+                semesters.forEach { onEnsureTimetable(it.semesterSubId) }
+            }
+        }
+    }
+
+    val homeAttendance by
+            produceState<List<dev.vtoppp.vtop.data.AttendanceEntry>>(
+                    initialValue = liveAttendance,
+                    liveAttendance,
+                    homeTimetable,
+                    semesters,
+                    authorizedId,
+                    dbRevision,
+            ) {
+                value =
+                        if (liveAttendance.isNotEmpty()) {
+                            liveAttendance
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                val candidateIds =
+                                        (listOfNotNull(homeTimetable.firstOrNull()?.semesterSubId) +
+                                                semesters.map { it.semesterSubId } +
+                                                listOfNotNull(UserDatabase.getLatestSemesterId(authorizedId)))
+                                                .distinct()
+                                candidateIds.firstNotNullOfOrNull { semesterId ->
+                                    UserDatabase.loadAttendance(
+                                            authorizedId,
+                                            semesterId,
+                                    ).takeIf { it.isNotEmpty() }
+                                }.orEmpty()
+                            }
+                        }
+            }
+
+    LaunchedEffect(semesters, latestSemesterId, pill.kind, liveAttendance.isEmpty()) {
+        if (pill.kind == PillKind.Ready) {
+            // Keep the active semester fresh on Home; refreshAttendance applies its normal TTL.
+            onEnsureAttendance(latestSemesterId)
+            if (liveAttendance.isEmpty()) {
+                semesters
+                        .asSequence()
+                        .map { it.semesterSubId }
+                        .filter { it != latestSemesterId }
+                        .forEach(onEnsureAttendance)
+            }
+        }
+    }
+
     val scheduleDays =
-            remember(storedTimetable, liveSessions, now) {
+            remember(homeTimetable, liveSessions, now) {
                 UserDatabase.buildScheduleDays(
-                        storedTimetable,
+                        homeTimetable,
                         liveSessions,
                         now.toLocalDate(),
                         now.toLocalTime(),
@@ -236,25 +342,6 @@ fun MainDashboardScreen(
             horizontalPagerState.scrollToPage(classDayIndex)
         }
     }
-
-    val liveAttendance by UserDatabase.attendanceFlow.collectAsStateWithLifecycle()
-    val semesters by UserDatabase.semestersFlow.collectAsStateWithLifecycle()
-    val dbRevision by UserDatabase.dbVersionFlow.collectAsStateWithLifecycle()
-    val derivedLatestSemesterId =
-            remember(semesters) { semesters.maxOfOrNull { it.semesterSubId } }
-    val latestSemesterId by
-            produceState(
-                    initialValue = derivedLatestSemesterId,
-                    derivedLatestSemesterId,
-                    authorizedId,
-                    dbRevision,
-            ) {
-                value =
-                        derivedLatestSemesterId
-                                ?: withContext(Dispatchers.IO) {
-                                    UserDatabase.getLatestSemesterId(authorizedId)
-                                }
-            }
 
     LaunchedEffect(isRebuilding) {
         if (!isRebuilding) onEnsureOverview()
@@ -315,9 +402,9 @@ fun MainDashboardScreen(
 
     // Static attendance/timetable/session indexing memoized independently of the 60s clock tick.
     val (baseSubjects, baseByCode) =
-            remember(liveAttendance) {
+            remember(homeAttendance) {
                 val list =
-                        liveAttendance.map { entry ->
+                        homeAttendance.map { entry ->
                             // ponytail: calculate safe bunks to maintain 75% attendance threshold
                             val safeBunks =
                                     ((entry.attendedClasses - 0.75 * entry.totalClasses) / 0.75)
@@ -341,8 +428,8 @@ fun MainDashboardScreen(
             }
 
     val timetableByDay =
-            remember(storedTimetable) {
-                storedTimetable
+            remember(homeTimetable) {
+                homeTimetable
                         .groupBy { it.dayOfWeek }
                         .mapValues { (_, items) ->
                             items
@@ -411,16 +498,7 @@ fun MainDashboardScreen(
                     val classEntry = timed.entry
                     val codeClean = classEntry.courseCode.trim().uppercase()
                     if (!seenCodes.add(codeClean)) continue
-                    val base =
-                            baseByCode[codeClean]
-                                    ?: SubjectAttendance(
-                                            courseCode = classEntry.courseCode,
-                                            courseTitle = classEntry.courseTitle,
-                                            percentage = 100,
-                                            attendedClasses = 1,
-                                            totalClasses = 1,
-                                            safeBunks = 0,
-                                    )
+                    val base = baseByCode[codeClean] ?: continue
                     val isRunning = codeClean == runningCode
                     val isNextUp = codeClean == nextCode
                     val activeSlotItem =
@@ -479,9 +557,9 @@ fun MainDashboardScreen(
     }
 
     val baseFaculties =
-            remember(liveAttendance) {
+            remember(homeAttendance) {
                 buildMap {
-                    for (entry in liveAttendance) {
+                    for (entry in homeAttendance) {
                         if (entry.facultyName.isNotBlank()) {
                             put(entry.courseCode, entry.facultyName)
                         }
@@ -1047,8 +1125,38 @@ fun MainDashboardScreen(
                     }
                     composable("timetable") {
                                 val activeTtSem = timetableSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeTtSem, pillNow.kind) {
-                                        if (pillNow.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
+                                LaunchedEffect(activeTtSem, pillNow.kind, semesters, dbRevision) {
+                                        if (pillNow.kind == PillKind.Ready) {
+                                                onEnsureTimetable(activeTtSem)
+                                                if (!activeTtSem.isNullOrBlank()) {
+                                                        val hasSelectedTimetable =
+                                                                withContext(Dispatchers.IO) {
+                                                                        UserDatabase.loadTimetable(
+                                                                                authorizedId,
+                                                                                activeTtSem,
+                                                                        ).isNotEmpty()
+                                                                }
+                                                        if (!hasSelectedTimetable) {
+                                                                val fallbackSemesterId =
+                                                                        withContext(Dispatchers.IO) {
+                                                                                (semesters.map { it.semesterSubId } +
+                                                                                        UserDatabase.getLatestTimetableSemesterId(authorizedId))
+                                                                                        .filterNotNull()
+                                                                                        .distinct()
+                                                                                        .firstOrNull { semesterId ->
+                                                                                        semesterId != activeTtSem &&
+                                                                                                UserDatabase.loadTimetable(
+                                                                                                        authorizedId,
+                                                                                                        semesterId,
+                                                                                                ).isNotEmpty()
+                                                                                        }
+                                                                        }
+                                                                if (fallbackSemesterId != null) {
+                                                                        timetableSemesterId = fallbackSemesterId
+                                                                }
+                                                        }
+                                                }
+                                        }
                                 }
                                 TimetableDetailsPage(
                                         timetable = pageTimetableNow,
