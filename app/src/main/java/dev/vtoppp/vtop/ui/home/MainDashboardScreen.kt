@@ -259,17 +259,14 @@ fun MainDashboardScreen(
                         }
             }
 
-    LaunchedEffect(semesters, latestSemesterId, pill.kind, storedTimetable.isEmpty()) {
+    LaunchedEffect(latestSemesterId, pill.kind, storedTimetable.isEmpty()) {
         if (pill.kind == PillKind.Ready && storedTimetable.isEmpty()) {
-            if (semesters.isEmpty()) {
-                val cachedSemesterId =
-                        withContext(Dispatchers.IO) {
+            val targetSemesterId =
+                    latestSemesterId
+                            ?: withContext(Dispatchers.IO) {
                                 UserDatabase.getLatestTimetableSemesterId(authorizedId)
-                        }
-                onEnsureTimetable(cachedSemesterId ?: latestSemesterId)
-            } else {
-                semesters.forEach { onEnsureTimetable(it.semesterSubId) }
-            }
+                            }
+            onEnsureTimetable(targetSemesterId)
         }
     }
 
@@ -302,16 +299,16 @@ fun MainDashboardScreen(
                         }
             }
 
-    LaunchedEffect(semesters, latestSemesterId, pill.kind, liveAttendance.isEmpty()) {
+    val homeTimetableSemesterId = homeTimetable.firstOrNull()?.semesterSubId
+    LaunchedEffect(latestSemesterId, homeTimetableSemesterId, pill.kind, liveAttendance.isEmpty()) {
         if (pill.kind == PillKind.Ready) {
             // Keep the active semester fresh on Home; refreshAttendance applies its normal TTL.
             onEnsureAttendance(latestSemesterId)
-            if (liveAttendance.isEmpty()) {
-                semesters
-                        .asSequence()
-                        .map { it.semesterSubId }
-                        .filter { it != latestSemesterId }
-                        .forEach(onEnsureAttendance)
+            if (liveAttendance.isEmpty() &&
+                    !homeTimetableSemesterId.isNullOrBlank() &&
+                    homeTimetableSemesterId != latestSemesterId
+            ) {
+                onEnsureAttendance(homeTimetableSemesterId)
             }
         }
     }
@@ -572,7 +569,7 @@ fun MainDashboardScreen(
                     baseFaculties,
                     latestSemesterId,
                     authorizedId,
-                    storedTimetable.size,
+                    homeTimetable.size,
             ) {
                 value =
                         withContext(Dispatchers.IO) {
@@ -1125,38 +1122,8 @@ fun MainDashboardScreen(
                     }
                     composable("timetable") {
                                 val activeTtSem = timetableSemesterId ?: latestSemesterId
-                                LaunchedEffect(activeTtSem, pillNow.kind, semesters, dbRevision) {
-                                        if (pillNow.kind == PillKind.Ready) {
-                                                onEnsureTimetable(activeTtSem)
-                                                if (!activeTtSem.isNullOrBlank()) {
-                                                        val hasSelectedTimetable =
-                                                                withContext(Dispatchers.IO) {
-                                                                        UserDatabase.loadTimetable(
-                                                                                authorizedId,
-                                                                                activeTtSem,
-                                                                        ).isNotEmpty()
-                                                                }
-                                                        if (!hasSelectedTimetable) {
-                                                                val fallbackSemesterId =
-                                                                        withContext(Dispatchers.IO) {
-                                                                                (semesters.map { it.semesterSubId } +
-                                                                                        UserDatabase.getLatestTimetableSemesterId(authorizedId))
-                                                                                        .filterNotNull()
-                                                                                        .distinct()
-                                                                                        .firstOrNull { semesterId ->
-                                                                                        semesterId != activeTtSem &&
-                                                                                                UserDatabase.loadTimetable(
-                                                                                                        authorizedId,
-                                                                                                        semesterId,
-                                                                                                ).isNotEmpty()
-                                                                                        }
-                                                                        }
-                                                                if (fallbackSemesterId != null) {
-                                                                        timetableSemesterId = fallbackSemesterId
-                                                                }
-                                                        }
-                                                }
-                                        }
+                                LaunchedEffect(activeTtSem, pillNow.kind) {
+                                        if (pillNow.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
                                 }
                                 TimetableDetailsPage(
                                         timetable = pageTimetableNow,
