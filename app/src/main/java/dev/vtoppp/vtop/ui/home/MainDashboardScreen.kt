@@ -563,12 +563,14 @@ fun MainDashboardScreen(
         }
     }
 
+    val selectedTimetableSemesterId = timetableSemesterId ?: defaultSemesterId
     val baseFaculties =
             remember(homeAttendance) {
                 buildMap {
                     for (entry in homeAttendance) {
-                        if (entry.facultyName.isNotBlank()) {
-                            put(entry.courseCode, entry.facultyName)
+                        val key = entry.courseCode.trim().uppercase()
+                        if (key.isNotBlank() && entry.facultyName.isNotBlank()) {
+                            put(key, entry.facultyName)
                         }
                     }
                 }
@@ -577,57 +579,47 @@ fun MainDashboardScreen(
             produceState(
                     initialValue = baseFaculties,
                     baseFaculties,
-                    defaultSemesterId,
+                    selectedTimetableSemesterId,
                     authorizedId,
                     homeTimetable.size,
+                    dbRevision,
             ) {
                 value =
                         withContext(Dispatchers.IO) {
-                            val map = baseFaculties.toMutableMap()
+                            val map = mutableMapOf<String, String>()
+                            fun putIfMissing(code: String, faculty: String) {
+                                val key = code.trim().uppercase()
+                                if (key.isNotBlank() && faculty.isNotBlank() && map[key].isNullOrBlank()) {
+                                    map[key] = faculty.trim()
+                                }
+                            }
                             try {
                                 val semId =
-                                        defaultSemesterId
+                                        selectedTimetableSemesterId
+                                                ?: UserDatabase.getLatestTimetableSemesterId(authorizedId)
                                                 ?: UserDatabase.getLatestSemesterId(authorizedId)
-                                                ?: "BL20262705"
-                                listOf(
-                                                "processViewTimeTable_$semId",
-                                                "processViewTimeTable_BL20262705",
-                                                "processViewTimeTable_BL20262701",
-                                        )
-                                        .distinct()
-                                        .forEach { name ->
-                                            SessionCache.load(name)?.let { cached ->
-                                                TimetableParser.parseFacultyMap(cached.first)
-                                                        .forEach { (code, fac) ->
-                                                            if (map[code].isNullOrBlank() &&
-                                                                            fac.isNotBlank()
-                                                            ) {
-                                                                map[code] = fac
-                                                            }
-                                                        }
-                                            }
+                                if (!semId.isNullOrBlank()) {
+                                    UserDatabase.loadAttendance(authorizedId, semId).forEach { entry ->
+                                        putIfMissing(entry.courseCode, entry.facultyName)
+                                    }
+                                    SessionCache.load("processViewTimeTable_$semId")?.let { cached ->
+                                        TimetableParser.parseFacultyMap(cached.first).forEach { (code, fac) ->
+                                            putIfMissing(code, fac)
                                         }
-                                listOf(
-                                                "processViewStudentAttendance_$semId",
-                                                "processViewStudentAttendance_BL20262705",
-                                                "processViewStudentAttendance_BL20262701",
-                                        )
-                                        .distinct()
-                                        .forEach { name ->
-                                            SessionCache.load(name)?.let { cached ->
-                                                AttendanceParser.parse(cached.first, authorizedId)
-                                                        .forEach { entry ->
-                                                            if (map[entry.courseCode].isNullOrBlank() &&
-                                                                            entry.facultyName
-                                                                                    .isNotBlank()
-                                                            ) {
-                                                                map[entry.courseCode] =
-                                                                        entry.facultyName
-                                                            }
-                                                        }
-                                            }
+                                    }
+                                    SessionCache.load("processViewStudentAttendance_$semId")?.let { cached ->
+                                        AttendanceParser.parse(cached.first, authorizedId, semId).forEach { entry ->
+                                            putIfMissing(entry.courseCode, entry.facultyName)
                                         }
-                            } catch (_: Exception) {}
+                                    }
+                                }
+                                baseFaculties.forEach { (code, fac) -> putIfMissing(code, fac) }
+                                UserDatabase.loadAllFaculties(authorizedId).forEach { (code, fac) ->
+                                    putIfMissing(code, fac)
+                                }
+                            } catch (_: Exception) {
+                                baseFaculties.forEach { (code, fac) -> putIfMissing(code, fac) }
+                            }
                             map
                         }
             }
@@ -1123,7 +1115,7 @@ fun MainDashboardScreen(
                                         entries = pageAttendanceNow,
                                         sessions = liveSessions,
                                         timetable = pageTimetableNow,
-                                        faculties = facultiesNow,
+                                        faculties = emptyMap(),
                                         onBack = { navController.popBackStack() },
                                         semesterOptions = semesters,
                                         selectedSemesterId = activeAttSem,

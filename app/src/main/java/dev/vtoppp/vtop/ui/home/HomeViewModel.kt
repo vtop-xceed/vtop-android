@@ -111,12 +111,15 @@ class HomeViewModel(
     private val syncInProgress = AtomicBoolean(false)
     private val activeTasks = ConcurrentHashMap.newKeySet<String>()
     private val refreshedInSession = ConcurrentHashMap.newKeySet<String>()
-    // ponytail: cap concurrent VTOP portal requests at 3 to speed up sync without tripping WAF limits
-    private val portalGate = Semaphore(3)
+    // ponytail: serialize VTOP portal requests with a polite gap so caching does not flood the portal
+    private val portalGate = Semaphore(1)
+    @Volatile private var lastPortalRequestEndMs = 0L
 
     companion object {
         private const val ACTIVE_FRESH_TTL_MS = 10 * 60 * 1000L // 10 min
         private const val CALENDAR_FRESH_TTL_MS = 15 * 60 * 1000L // 15 min
+        private const val PORTAL_REQUEST_DELAY_MS = 400L
+        private const val SEMESTER_SYNC_DELAY_MS = 800L
         private val LOG_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss")
 
         /**
@@ -213,7 +216,16 @@ class HomeViewModel(
     }
 
     private suspend fun <T> withPortalGate(block: suspend () -> T): T =
-        portalGate.withPermit { block() }
+        portalGate.withPermit {
+            val elapsed = System.currentTimeMillis() - lastPortalRequestEndMs
+            val waitMs = PORTAL_REQUEST_DELAY_MS - elapsed
+            if (lastPortalRequestEndMs > 0L && waitMs > 0L) delay(waitMs)
+            try {
+                block()
+            } finally {
+                lastPortalRequestEndMs = System.currentTimeMillis()
+            }
+        }
 
     private suspend fun fetchProfileAndGrades(
         fetchGrades: Boolean = true,
@@ -727,6 +739,7 @@ class HomeViewModel(
                         appendLog("Offline: stopping rebuild early after $index semesters")
                         break
                     }
+                    if (index > 0) delay(SEMESTER_SYNC_DELAY_MS)
                     val (semId, semName) = pair
                     val semFraction = 0.60f / totalSems
                     val baseProgress = 0.35f + (index * semFraction)
@@ -1098,17 +1111,14 @@ class HomeViewModel(
                         semId !in existingResults ||
                         semId !in existingMarksSems
                 }
-                val anyMarksFailed = AtomicBoolean(false)
-                coroutineScope {
-                    targets.map { semId ->
-                        async {
-                            if (!fetchMarksForSemester(semId, includeGpa = true)) {
-                                anyMarksFailed.set(true)
-                            }
-                        }
-                    }.forEach { it.await() }
+                var anyMarksFailed = false
+                for ((index, semId) in targets.withIndex()) {
+                    if (index > 0) delay(SEMESTER_SYNC_DELAY_MS)
+                    if (!fetchMarksForSemester(semId, includeGpa = true)) {
+                        anyMarksFailed = true
+                    }
                 }
-                if (anyMarksFailed.get() && hasCachedData) {
+                if (anyMarksFailed && hasCachedData) {
                     if (force) _marksNotice.value = nextNotice("VTOP unreachable — showing cached copy")
                     return@launchLazy false
                 }
@@ -1120,7 +1130,7 @@ class HomeViewModel(
                     false
                 } else {
                     _marksNotice.value = null
-                    !anyMarksFailed.get() && profileOk
+                    !anyMarksFailed && profileOk
                 }
             } catch (t: CancellationException) {
                 throw t
