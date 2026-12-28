@@ -179,6 +179,7 @@ fun MainDashboardScreen(
         onRefreshCalendar: () -> Unit = onRefresh,
         onEnsureMarks: (String?) -> Unit = {},
         onRefreshMarks: (String?) -> Unit = { onRefresh() },
+        onActiveSemesterChange: (String?) -> Unit = {},
 ) {
     var githubPingDone by remember { mutableStateOf(false) }
     var githubPingSuccess by remember { mutableStateOf(true) }
@@ -212,6 +213,7 @@ fun MainDashboardScreen(
 
     val liveAttendance by UserDatabase.attendanceFlow.collectAsStateWithLifecycle()
     val semesters by UserDatabase.semestersFlow.collectAsStateWithLifecycle()
+    val activeSemesterId by UserDatabase.activeSemesterIdFlow.collectAsStateWithLifecycle()
     val dbRevision by UserDatabase.dbVersionFlow.collectAsStateWithLifecycle()
     val derivedLatestSemesterId =
             remember(semesters) { semesters.maxOfOrNull { it.semesterSubId } }
@@ -228,19 +230,21 @@ fun MainDashboardScreen(
                                     UserDatabase.getLatestSemesterId(authorizedId)
                                 }
             }
+    val defaultSemesterId = activeSemesterId ?: latestSemesterId
 
-    // Home keeps the existing layout and uses the default timetable when it has slots.
-    // If it is empty, fall back to the newest other semester with cached timetable data.
+    // Home uses the selected active semester directly when pinned; in Auto mode it falls back
+    // to the newest other semester with cached timetable data when the latest one is empty.
     val homeTimetable by
             produceState<List<TimetableEntry>>(
                     initialValue = storedTimetable,
                     storedTimetable,
+                    activeSemesterId,
                     semesters,
                     authorizedId,
                     dbRevision,
             ) {
                 value =
-                        if (storedTimetable.isNotEmpty()) {
+                        if (activeSemesterId != null || storedTimetable.isNotEmpty()) {
                             storedTimetable
                         } else {
                             withContext(Dispatchers.IO) {
@@ -259,10 +263,10 @@ fun MainDashboardScreen(
                         }
             }
 
-    LaunchedEffect(latestSemesterId, pill.kind, storedTimetable.isEmpty()) {
+    LaunchedEffect(activeSemesterId, defaultSemesterId, pill.kind, storedTimetable.isEmpty()) {
         if (pill.kind == PillKind.Ready && storedTimetable.isEmpty()) {
             val targetSemesterId =
-                    latestSemesterId
+                    defaultSemesterId
                             ?: withContext(Dispatchers.IO) {
                                 UserDatabase.getLatestTimetableSemesterId(authorizedId)
                             }
@@ -274,13 +278,14 @@ fun MainDashboardScreen(
             produceState<List<dev.vtoppp.vtop.data.AttendanceEntry>>(
                     initialValue = liveAttendance,
                     liveAttendance,
+                    activeSemesterId,
                     homeTimetable,
                     semesters,
                     authorizedId,
                     dbRevision,
             ) {
                 value =
-                        if (liveAttendance.isNotEmpty()) {
+                        if (activeSemesterId != null || liveAttendance.isNotEmpty()) {
                             liveAttendance
                         } else {
                             withContext(Dispatchers.IO) {
@@ -300,13 +305,14 @@ fun MainDashboardScreen(
             }
 
     val homeTimetableSemesterId = homeTimetable.firstOrNull()?.semesterSubId
-    LaunchedEffect(latestSemesterId, homeTimetableSemesterId, pill.kind, liveAttendance.isEmpty()) {
+    LaunchedEffect(activeSemesterId, defaultSemesterId, homeTimetableSemesterId, pill.kind, liveAttendance.isEmpty()) {
         if (pill.kind == PillKind.Ready) {
             // Keep the active semester fresh on Home; refreshAttendance applies its normal TTL.
-            onEnsureAttendance(latestSemesterId)
-            if (liveAttendance.isEmpty() &&
+            onEnsureAttendance(defaultSemesterId)
+            if (activeSemesterId == null &&
+                    liveAttendance.isEmpty() &&
                     !homeTimetableSemesterId.isNullOrBlank() &&
-                    homeTimetableSemesterId != latestSemesterId
+                    homeTimetableSemesterId != defaultSemesterId
             ) {
                 onEnsureAttendance(homeTimetableSemesterId)
             }
@@ -346,18 +352,22 @@ fun MainDashboardScreen(
 
     var attendanceSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
     var timetableSemesterId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeSemesterId) {
+        attendanceSemesterId = null
+        timetableSemesterId = null
+    }
 
     val historicalAttendance by
             produceState<List<dev.vtoppp.vtop.data.AttendanceEntry>>(
                     initialValue = emptyList(),
                     attendanceSemesterId,
-                    latestSemesterId,
+                    defaultSemesterId,
                     authorizedId,
                     dbRevision,
             ) {
                 val selected = attendanceSemesterId
                 value =
-                        if (selected != null && selected != latestSemesterId) {
+                        if (selected != null && selected != defaultSemesterId) {
                             withContext(Dispatchers.IO) {
                                 UserDatabase.loadAttendance(authorizedId, selected)
                             }
@@ -366,7 +376,7 @@ fun MainDashboardScreen(
                         }
             }
     val pageAttendance =
-            if (attendanceSemesterId == null || attendanceSemesterId == latestSemesterId) {
+            if (attendanceSemesterId == null || attendanceSemesterId == defaultSemesterId) {
                 liveAttendance
             } else {
                 historicalAttendance
@@ -376,13 +386,13 @@ fun MainDashboardScreen(
             produceState<List<TimetableEntry>>(
                     initialValue = emptyList(),
                     timetableSemesterId,
-                    latestSemesterId,
+                    defaultSemesterId,
                     authorizedId,
                     dbRevision,
             ) {
                 val selected = timetableSemesterId
                 value =
-                        if (selected != null && selected != latestSemesterId) {
+                        if (selected != null && selected != defaultSemesterId) {
                             withContext(Dispatchers.IO) {
                                 UserDatabase.loadTimetable(authorizedId, selected)
                             }
@@ -391,7 +401,7 @@ fun MainDashboardScreen(
                         }
             }
     val pageTimetable =
-            if (timetableSemesterId == null || timetableSemesterId == latestSemesterId) {
+            if (timetableSemesterId == null || timetableSemesterId == defaultSemesterId) {
                 storedTimetable
             } else {
                 historicalTimetable
@@ -567,7 +577,7 @@ fun MainDashboardScreen(
             produceState(
                     initialValue = baseFaculties,
                     baseFaculties,
-                    latestSemesterId,
+                    defaultSemesterId,
                     authorizedId,
                     homeTimetable.size,
             ) {
@@ -576,7 +586,7 @@ fun MainDashboardScreen(
                             val map = baseFaculties.toMutableMap()
                             try {
                                 val semId =
-                                        latestSemesterId
+                                        defaultSemesterId
                                                 ?: UserDatabase.getLatestSemesterId(authorizedId)
                                                 ?: "BL20262705"
                                 listOf(
@@ -1051,7 +1061,9 @@ fun MainDashboardScreen(
                                 }
                     }
                     composable("calendar") {
-                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureCalendar() }
+                                LaunchedEffect(pillNow.kind, activeSemesterId) {
+                                        if (pillNow.kind == PillKind.Ready) onEnsureCalendar()
+                                }
                                 AcademicCalendarPage(
                                         events = liveCalendarEvents,
                                         exams = liveExamSchedule,
@@ -1099,10 +1111,11 @@ fun MainDashboardScreen(
                                         rebuildProgress = rebuildProgressNow,
                                         rebuildLogs = rebuildLogsNow,
                                         onPurgeAndRebuild = onPurgeAndRebuild,
+                                        onActiveSemesterChange = onActiveSemesterChange,
                                 )
                     }
                     composable("attendance") {
-                                val activeAttSem = attendanceSemesterId ?: latestSemesterId
+                                val activeAttSem = attendanceSemesterId ?: defaultSemesterId
                                 LaunchedEffect(activeAttSem, pillNow.kind) {
                                         if (pillNow.kind == PillKind.Ready) onEnsureAttendance(activeAttSem)
                                 }
@@ -1121,7 +1134,7 @@ fun MainDashboardScreen(
                                 )
                     }
                     composable("timetable") {
-                                val activeTtSem = timetableSemesterId ?: latestSemesterId
+                                val activeTtSem = timetableSemesterId ?: defaultSemesterId
                                 LaunchedEffect(activeTtSem, pillNow.kind) {
                                         if (pillNow.kind == PillKind.Ready) onEnsureTimetable(activeTtSem)
                                 }
@@ -1136,7 +1149,9 @@ fun MainDashboardScreen(
                                 )
                     }
                     composable("upcoming") {
-                                LaunchedEffect(pillNow.kind) { if (pillNow.kind == PillKind.Ready) onEnsureCalendar() }
+                                LaunchedEffect(pillNow.kind, activeSemesterId) {
+                                        if (pillNow.kind == PillKind.Ready) onEnsureCalendar()
+                                }
                                 UpcomingExamsPage(
                                         events = liveCalendarEvents,
                                         exams = liveExamSchedule,

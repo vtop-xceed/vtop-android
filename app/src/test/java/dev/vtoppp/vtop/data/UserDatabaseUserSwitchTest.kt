@@ -35,9 +35,18 @@ class UserDatabaseUserSwitchTest {
             assertNull(UserDatabase.profileFlow.value)
             assertTrue(UserDatabase.semestersFlow.value.isEmpty())
             assertNull(UserDatabase.calendarSemesterIdFlow.value)
+            assertNull(UserDatabase.activeSemesterIdFlow.value)
         } finally {
             UserDatabase.activateUser(null)
         }
         assertNull(UserDatabase.activeRegNoFlow.value)
+    }
+
+    @Test
+    fun formatSemesterNameNormalizesCasingAndSuffix() {
+        assertEquals("Interim Semester 2025-26", formatSemesterName("INTERIM SEMESTER 2025-26 - BPL"))
+        assertEquals("Winter Semester 2026-27", formatSemesterName("Winter Semester 2026-27 - BPL"))
+        assertEquals("Fall Semester 2024-25", formatSemesterName("  FALL   SEMESTER 2024-25  "))
+        assertEquals("", formatSemesterName("   "))
     }
 }

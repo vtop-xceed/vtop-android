@@ -266,7 +266,10 @@ class HomeViewModel(
         if (fetchGrades) (gradesOk || profileOk) else profileOk
     }
 
-    private suspend fun fetchCalendarFromVtop(log: ((String) -> Unit)? = null): Boolean {
+    private suspend fun fetchCalendarFromVtop(
+        log: ((String) -> Unit)? = null,
+        targetSemesterId: String? = null,
+    ): Boolean {
         if (!isOnline()) return false
         val latestTimetableSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
             ?: UserDatabase.timetableFlow.value
@@ -300,11 +303,15 @@ class HomeViewModel(
         }
 
         val nameMap = (previewSems + attendedSems).toMap()
-        val candidateSemIds = orderCalendarSemesterCandidates(
-            latestTimetableSemId = latestTimetableSem,
-            attendedSemIds = attendedSems.map { it.first },
-            previewSemIds = previewSems.map { it.first },
-        )
+        val candidateSemIds = if (!targetSemesterId.isNullOrBlank()) {
+            listOf(targetSemesterId)
+        } else {
+            orderCalendarSemesterCandidates(
+                latestTimetableSemId = latestTimetableSem,
+                attendedSemIds = attendedSems.map { it.first },
+                previewSemIds = previewSems.map { it.first },
+            )
+        }
 
         for (semId in candidateSemIds) {
             val dateResult = withPortalGate {
@@ -723,7 +730,7 @@ class HomeViewModel(
                     val (semId, semName) = pair
                     val semFraction = 0.60f / totalSems
                     val baseProgress = 0.35f + (index * semFraction)
-                    val cleanSemName = semName.substringBefore(" - ")
+                    val cleanSemName = dev.vtoppp.vtop.data.formatSemesterName(semName)
 
                     _rebuildState.update { it.copy(step = "Caching $cleanSemName (Attendance, Timetable, Marks)...") }
                     appendLog("[$semId] Syncing attendance, timetable & marks...")
@@ -839,7 +846,8 @@ class HomeViewModel(
         maxUpdatedAt: (String) -> Long,
     ): Long {
         val latestId = UserDatabase.getLatestSemesterId(authorizedId)
-        val semId = semesterSubId ?: latestId ?: return 0L
+        val defaultId = UserDatabase.getActiveSemesterId(authorizedId) ?: latestId
+        val semId = semesterSubId ?: defaultId ?: return 0L
         val maxTs = maxUpdatedAt(semId)
         return when {
             maxTs == 0L -> 0L
@@ -848,29 +856,43 @@ class HomeViewModel(
         }
     }
 
+    fun setActiveSemester(semesterSubId: String?) {
+        val normalized = semesterSubId?.takeIf { it.isNotBlank() }
+        UserDatabase.setActiveSemesterId(authorizedId, normalized)
+        viewModelScope.launch(Dispatchers.IO) {
+            val effectiveSem = normalized ?: UserDatabase.getLatestSemesterId(authorizedId)
+            UserDatabase.loadTimetable(authorizedId, effectiveSem)
+            UserDatabase.loadAttendance(authorizedId, effectiveSem)
+            UserDatabase.loadCalendarEvents(normalized, publishEmpty = true)
+            UserDatabase.loadExamSchedule(authorizedId, semesterSubId = normalized, publishEmpty = true)
+            refreshOverview(force = false)
+        }
+    }
+
     fun refreshOverview(force: Boolean = false) {
+        val activeSem = UserDatabase.getActiveSemesterId(authorizedId)
         launchLazy(
-            key = "overview",
+            key = "overview_${activeSem ?: "latest"}",
             force = force,
             ttlMs = ACTIVE_FRESH_TTL_MS,
             lastUpdatedMs = {
-                val latestSem = UserDatabase.getLatestSemesterId(authorizedId) ?: return@launchLazy 0L
-                val attTs = UserDatabase.loadAttendance(authorizedId, latestSem).maxOfOrNull { it.updatedAtMs } ?: 0L
+                val targetSem = activeSem ?: UserDatabase.getLatestSemesterId(authorizedId) ?: return@launchLazy 0L
+                val attTs = UserDatabase.loadAttendance(authorizedId, targetSem).maxOfOrNull { it.updatedAtMs } ?: 0L
                 if (attTs == 0L) return@launchLazy 0L
-                val ttTs = UserDatabase.loadTimetable(authorizedId, latestSem).maxOfOrNull { it.updatedAtMs } ?: 0L
+                val ttTs = UserDatabase.loadTimetable(authorizedId, targetSem).maxOfOrNull { it.updatedAtMs } ?: 0L
                 minOf(attTs, ttTs)
             },
         ) {
-            val latestSem = ensureLatestSemesterId()
+            val targetSem = activeSem ?: ensureLatestSemesterId()
             val profileMissing = UserDatabase.profileFlow.value?.takeIf { it.regNo == authorizedId } == null &&
                 UserDatabase.loadProfile(authorizedId) == null
             val needProfile = force || profileMissing
             coroutineScope {
-                val attDef = if (!latestSem.isNullOrBlank()) {
-                    async { fetchAttendanceForSemester(latestSem, includeAllDetails = false) }
+                val attDef = if (!targetSem.isNullOrBlank()) {
+                    async { fetchAttendanceForSemester(targetSem, includeAllDetails = false) }
                 } else null
-                val ttDef = if (!latestSem.isNullOrBlank()) {
-                    async { fetchTimetableForSemester(latestSem) }
+                val ttDef = if (!targetSem.isNullOrBlank()) {
+                    async { fetchTimetableForSemester(targetSem) }
                 } else null
                 val profDef = if (needProfile) async { fetchProfileAndGrades() } else null
                 val attOk = attDef?.await() ?: false
@@ -884,7 +906,8 @@ class HomeViewModel(
     }
 
     fun refreshAttendance(semesterSubId: String? = null, force: Boolean = false) {
-        val targetKey = "att_${semesterSubId ?: "latest"}"
+        val activeSem = UserDatabase.getActiveSemesterId(authorizedId)
+        val targetKey = "att_${semesterSubId ?: activeSem ?: "latest"}"
         launchLazy(
             key = targetKey,
             force = force,
@@ -895,7 +918,7 @@ class HomeViewModel(
                 }
             },
         ) {
-            val semId = semesterSubId ?: ensureLatestSemesterId()
+            val semId = semesterSubId ?: activeSem ?: ensureLatestSemesterId()
             if (!semId.isNullOrBlank()) {
                 fetchAttendanceForSemester(semId, includeAllDetails = force)
             } else {
@@ -905,7 +928,8 @@ class HomeViewModel(
     }
 
     fun refreshTimetable(semesterSubId: String? = null, force: Boolean = false) {
-        val targetKey = "tt_${semesterSubId ?: "latest"}"
+        val activeSem = UserDatabase.getActiveSemesterId(authorizedId)
+        val targetKey = "tt_${semesterSubId ?: activeSem ?: "latest"}"
         launchLazy(
             key = targetKey,
             force = force,
@@ -916,44 +940,51 @@ class HomeViewModel(
                 }
             },
         ) {
-            val semId = semesterSubId ?: UserDatabase.getLatestSemesterId(authorizedId) ?: return@launchLazy false
+            val semId = semesterSubId ?: activeSem ?: UserDatabase.getLatestSemesterId(authorizedId) ?: return@launchLazy false
             fetchTimetableForSemester(semId)
         }
     }
 
     fun refreshCalendar(force: Boolean = false) {
+        val activeSem = UserDatabase.getActiveSemesterId(authorizedId)
         launchLazy(
-            key = "calendar",
+            key = "calendar_${activeSem ?: "latest"}",
             force = force,
             ttlMs = CALENDAR_FRESH_TTL_MS,
             lastUpdatedMs = {
-                val activeCalSem = UserDatabase.calendarSemesterIdFlow.value
-                val latestSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
-                    ?: UserDatabase.getLatestSemesterId(authorizedId)
-                // If timetable/attendance moved to a different semester than the cached calendar, sync now.
-                if (latestSem != null && activeCalSem != null && activeCalSem != latestSem) {
-                    0L
+                if (activeSem != null) {
+                    UserDatabase.loadCalendarUpdatedAtMs(activeSem)
                 } else {
-                    UserDatabase.loadCalendarUpdatedAtMs(activeCalSem)
+                    val activeCalSem = UserDatabase.calendarSemesterIdFlow.value
+                    val latestSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
+                        ?: UserDatabase.getLatestSemesterId(authorizedId)
+                    // If timetable/attendance moved to a different semester than the cached calendar, sync now.
+                    if (latestSem != null && activeCalSem != null && activeCalSem != latestSem) {
+                        0L
+                    } else {
+                        UserDatabase.loadCalendarUpdatedAtMs(activeCalSem)
+                    }
                 }
             },
         ) {
-            fetchCalendarFromVtop()
+            fetchCalendarFromVtop(targetSemesterId = activeSem)
         }
     }
 
     fun refreshExamSchedule(force: Boolean = false) {
+        val activeSem = UserDatabase.getActiveSemesterId(authorizedId)
         launchLazy(
-            key = "exam_schedule",
+            key = "exam_schedule_${activeSem ?: "latest"}",
             force = force,
             ttlMs = ACTIVE_FRESH_TTL_MS,
             lastUpdatedMs = {
-                val latestSem = UserDatabase.getLatestTimetableSemesterId(authorizedId)
+                val targetSem = activeSem
+                    ?: UserDatabase.getLatestTimetableSemesterId(authorizedId)
                     ?: UserDatabase.getLatestSemesterId(authorizedId)
-                UserDatabase.loadExamScheduleUpdatedAtMs(authorizedId, latestSem)
+                UserDatabase.loadExamScheduleUpdatedAtMs(authorizedId, targetSem)
             },
         ) {
-            fetchExamScheduleFromVtop()
+            fetchExamScheduleFromVtop(semesterSubId = activeSem)
         }
     }
 

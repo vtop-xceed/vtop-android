@@ -64,6 +64,7 @@ import dev.vtoppp.vtop.R
 import dev.vtoppp.vtop.data.GradeHistoryEntry
 import dev.vtoppp.vtop.data.MarkEntry
 import dev.vtoppp.vtop.data.UserDatabase
+import dev.vtoppp.vtop.data.formatSemesterName
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppSectionLabel
 import dev.vtoppp.vtop.ui.theme.Motion
@@ -129,7 +130,7 @@ fun MarksGradesPage(
             val rows = marksBySemester[id].orEmpty()
             SemesterPick(
                 id = id,
-                name = semesterNames[id]?.substringBefore(" - ") ?: id,
+                name = semesterNames[id]?.let(::formatSemesterName)?.takeIf { it.isNotBlank() } ?: id,
                 courses = rows.map { it.courseCode }.distinct().size,
             )
         }

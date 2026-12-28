@@ -117,6 +117,7 @@ fun HomeScreen(
     onRefreshCalendar: () -> Unit = onRefresh,
     onEnsureMarks: (String?) -> Unit = {},
     onRefreshMarks: (String?) -> Unit = { onRefresh() },
+    onActiveSemesterChange: (String?) -> Unit = {},
 ) {
     if (state is HomeUiState.Ready) {
         MainDashboardScreen(
@@ -161,6 +162,7 @@ fun HomeScreen(
             onRefreshCalendar = onRefreshCalendar,
             onEnsureMarks = onEnsureMarks,
             onRefreshMarks = onRefreshMarks,
+            onActiveSemesterChange = onActiveSemesterChange,
         )
         return
     }

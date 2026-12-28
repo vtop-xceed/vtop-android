@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +77,7 @@ import dev.vtoppp.vtop.data.SessionKeepAliveManager
 import dev.vtoppp.vtop.data.ThirdPartyServices
 import dev.vtoppp.vtop.data.UserDatabase
 import dev.vtoppp.vtop.data.UserProfile
+import dev.vtoppp.vtop.data.formatSemesterName
 import dev.vtoppp.vtop.ui.theme.AccentColorSheet
 import dev.vtoppp.vtop.ui.theme.AppDimens
 import dev.vtoppp.vtop.ui.theme.AppDivider
@@ -114,6 +116,7 @@ internal fun SettingsPage(
     rebuildProgress: Float = 0f,
     rebuildLogs: List<String> = emptyList(),
     onPurgeAndRebuild: () -> Unit = {},
+    onActiveSemesterChange: (String?) -> Unit = {},
 ) {
     val isSyncing by UserDatabase.isSyncingFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -203,6 +206,8 @@ internal fun SettingsPage(
                         onAutoUpdateEnabledChange = onAutoUpdateEnabledChange,
                         onCheckUpdate = onCheckUpdate,
                     )
+                    AppDivider()
+                    ActiveSemesterRow(onActiveSemesterChange = onActiveSemesterChange)
                 }
 
                 Spacer(Modifier.height(AppDimens.SectionGap))
@@ -269,6 +274,175 @@ internal fun SettingsPage(
 
     if (confirmSignOut) {
         SignOutSheet(onDismiss = { confirmSignOut = false }, onSignOut = onSignOut)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveSemesterRow(onActiveSemesterChange: (String?) -> Unit) {
+    val semesters by UserDatabase.semestersFlow.collectAsStateWithLifecycle()
+    val activeSemesterId by UserDatabase.activeSemesterIdFlow.collectAsStateWithLifecycle()
+    var showSheet by rememberSaveable { mutableStateOf(false) }
+
+    val selectedLabel = remember(semesters, activeSemesterId) {
+        if (activeSemesterId == null) {
+            "Auto (latest)"
+        } else {
+            semesters.firstOrNull { it.semesterSubId == activeSemesterId }
+                ?.semesterName
+                ?.let(::formatSemesterName)
+                ?.takeIf { it.isNotBlank() }
+                ?: activeSemesterId.orEmpty()
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = semesters.isNotEmpty() || activeSemesterId != null) {
+                showSheet = true
+            }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Active semester",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = selectedLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_right),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.outline,
+        )
+    }
+
+    if (showSheet) {
+        ActiveSemesterSheet(
+            semesters = semesters,
+            activeSemesterId = activeSemesterId,
+            onSelect = { semId ->
+                showSheet = false
+                onActiveSemesterChange(semId)
+            },
+            onDismiss = { showSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveSemesterSheet(
+    semesters: List<dev.vtoppp.vtop.data.SemesterAttended>,
+    activeSemesterId: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            text = "Active semester",
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Used by Home, Timetable, Attendance, Calendar, and Exams",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(AppDimens.ItemGap))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SemesterOptionRow(
+                label = "Auto (latest)",
+                subtitle = "Follows the newest semester with data",
+                selected = activeSemesterId == null,
+                onClick = { onSelect(null) },
+            )
+            semesters.forEach { sem ->
+                SemesterOptionRow(
+                    label = formatSemesterName(sem.semesterName),
+                    subtitle = null,
+                    selected = sem.semesterSubId == activeSemesterId,
+                    onClick = { onSelect(sem.semesterSubId) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SemesterOptionRow(
+    label: String,
+    subtitle: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = containerColor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor.copy(alpha = 0.75f),
+                    )
+                }
+            }
+            if (selected) {
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_check),
+                    contentDescription = "Selected",
+                    modifier = Modifier.size(18.dp),
+                    tint = contentColor,
+                )
+            }
+        }
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.vtoppp.vtop.data.SemesterAttended
+import dev.vtoppp.vtop.data.formatSemesterName
 import dev.vtoppp.vtop.ui.theme.AppDimens
 
 /**
@@ -47,7 +48,7 @@ internal fun SemesterFilterRow(
                 onClick = { onSelect(sem.semesterSubId) },
                 label = {
                     Text(
-                        text = sem.semesterName.substringBefore(" - "),
+                        text = formatSemesterName(sem.semesterName),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     )

@@ -63,6 +63,17 @@ data class SemesterAttended(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
+/** Strips campus suffix and normalizes casing (e.g. "INTERIM SEMESTER 2025-26 - BPL" -> "Interim Semester 2025-26"). */
+internal fun formatSemesterName(raw: String): String =
+    raw.substringBefore(" - ")
+        .trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { word ->
+            word.lowercase(java.util.Locale.ROOT)
+                .replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
+        }
+
 @Immutable
 data class AttendanceEntry(
     val id: Long = 0,

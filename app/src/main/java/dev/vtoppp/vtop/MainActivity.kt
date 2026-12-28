@@ -652,6 +652,7 @@ private fun Root(
                         },
                         onEnsureMarks = { homeVm.refreshMarksAndGrades(it, force = false) },
                         onRefreshMarks = { homeVm.refreshMarksAndGrades(it, force = true) },
+                        onActiveSemesterChange = { homeVm.setActiveSemester(it) },
                         onSignOut = {
                             SessionKeepAliveManager.stop(activity)
                             val currId = authorizedId

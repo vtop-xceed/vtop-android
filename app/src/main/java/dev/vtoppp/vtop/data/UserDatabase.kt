@@ -448,6 +448,12 @@ object UserDatabase {
     private val _semestersFlow = MutableStateFlow<List<SemesterAttended>>(emptyList())
     val semestersFlow: StateFlow<List<SemesterAttended>> = _semestersFlow.asStateFlow()
 
+    private val _activeSemesterIdFlow = MutableStateFlow<String?>(null)
+    val activeSemesterIdFlow: StateFlow<String?> = _activeSemesterIdFlow.asStateFlow()
+
+    private const val PREFS_NAME = "vtop_user_prefs"
+    private const val KEY_ACTIVE_SEMESTER_PREFIX = "active_semester_"
+
     private val _isSyncingFlow = MutableStateFlow(false)
     val isSyncingFlow: StateFlow<Boolean> = _isSyncingFlow.asStateFlow()
 
@@ -481,6 +487,7 @@ object UserDatabase {
         _calendarSemesterNameFlow.value = null
         _examScheduleFlow.value = emptyList()
         _semestersFlow.value = emptyList()
+        _activeSemesterIdFlow.value = null
         bumpRevision()
     }
 
@@ -557,19 +564,43 @@ object UserDatabase {
         }
     }
 
+    fun getActiveSemesterId(regNo: String): String? {
+        if (regNo.isBlank()) return null
+        return appContext
+            ?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ?.getString("$KEY_ACTIVE_SEMESTER_PREFIX$regNo", null)
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun setActiveSemesterId(regNo: String, semesterSubId: String?) {
+        if (regNo.isBlank()) return
+        val normalized = semesterSubId?.takeIf { it.isNotBlank() }
+        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.apply {
+            if (normalized == null) remove("$KEY_ACTIVE_SEMESTER_PREFIX$regNo")
+            else putString("$KEY_ACTIVE_SEMESTER_PREFIX$regNo", normalized)
+            apply()
+        }
+        if (acceptsWriter(regNo)) _activeSemesterIdFlow.value = normalized
+    }
+
+    private fun defaultDisplaySemesterId(regNo: String): String? =
+        _activeSemesterIdFlow.value ?: getActiveSemesterId(regNo) ?: getLatestSemesterId(regNo)
+
     fun loadAllCached(regNo: String) {
         if (regNo.isBlank()) return
         activateUser(regNo)
+        val activeSem = getActiveSemesterId(regNo)
+        _activeSemesterIdFlow.value = activeSem
         loadProfile(regNo)
         loadSemesters(regNo)
-        loadTimetable(regNo)
-        loadAttendance(regNo)
+        loadTimetable(regNo, activeSem)
+        loadAttendance(regNo, activeSem)
         loadAttendanceSessions(regNo)
         loadGradeHistory(regNo)
         loadMarks(regNo)
         loadSemesterResults(regNo)
-        loadCalendarEvents()
-        loadExamSchedule(regNo)
+        loadCalendarEvents(activeSem, publishEmpty = activeSem != null)
+        loadExamSchedule(regNo, activeSem, publishEmpty = activeSem != null)
     }
 
     fun init(context: Context) {
@@ -749,8 +780,8 @@ object UserDatabase {
                 }
             }
         }
-        val latestSem = getLatestSemesterId(regNo)
-        if (latestSem == null || semId == latestSem) {
+        val defaultSem = defaultDisplaySemesterId(regNo)
+        if (defaultSem == null || semId == defaultSem) {
             if (acceptsWriter(regNo)) _attendanceFlow.value = entries
         }
         bumpRevision()
@@ -758,8 +789,8 @@ object UserDatabase {
 
     fun loadAttendance(regNo: String, semesterSubId: String? = null): List<AttendanceEntry> {
         val db = helper?.readableDatabase ?: return emptyList()
-        val latestSem = getLatestSemesterId(regNo)
-        val semId = semesterSubId ?: latestSem
+        val defaultSem = defaultDisplaySemesterId(regNo)
+        val semId = semesterSubId ?: defaultSem
         val selection = if (semId.isNullOrBlank()) "reg_no = ?" else "reg_no = ? AND semester_sub_id = ?"
         val args = if (semId.isNullOrBlank()) arrayOf(regNo) else arrayOf(regNo, semId)
         val list = mutableListOf<AttendanceEntry>()
@@ -799,7 +830,7 @@ object UserDatabase {
                 )
             }
         }
-        if (latestSem == null || semId == latestSem) {
+        if (defaultSem == null || semId == defaultSem) {
             if (acceptsWriter(regNo)) _attendanceFlow.value = list
         }
         return list
@@ -866,8 +897,8 @@ object UserDatabase {
                 }
             }
         }
-        val latestSem = getLatestSemesterId(regNo)
-        if (latestSem == null || semId == latestSem) {
+        val defaultSem = defaultDisplaySemesterId(regNo)
+        if (defaultSem == null || semId == defaultSem) {
             if (acceptsWriter(regNo)) _timetableFlow.value = entries
         }
         bumpRevision()
@@ -875,8 +906,8 @@ object UserDatabase {
 
     fun loadTimetable(regNo: String, semesterSubId: String? = null): List<TimetableEntry> {
         val db = helper?.readableDatabase ?: return emptyList()
-        val latestSem = getLatestSemesterId(regNo)
-        val semId = semesterSubId ?: latestSem
+        val defaultSem = defaultDisplaySemesterId(regNo)
+        val semId = semesterSubId ?: defaultSem
         val selection = if (semId.isNullOrBlank()) "reg_no = ?" else "reg_no = ? AND semester_sub_id = ?"
         val args = if (semId.isNullOrBlank()) arrayOf(regNo) else arrayOf(regNo, semId)
         val cursor = db.query(
@@ -937,7 +968,7 @@ object UserDatabase {
                     ),
                 )
             }
-            if (latestSem == null || semId == latestSem) {
+            if (defaultSem == null || semId == defaultSem) {
                 if (acceptsWriter(regNo)) _timetableFlow.value = list
             }
             list
@@ -1422,10 +1453,8 @@ object UserDatabase {
         val db = helper?.writableDatabase ?: return
         val now = System.currentTimeMillis()
         db.inTransaction {
-            // Clear stale events from older semesters once a newer semester calendar lands,
-            // and clear only the re-fetched months inside the active semester so partial month
-            // failures keep their cached days.
-            db.delete("academic_calendar", "semester_sub_id != ?", arrayOf(semesterSubId))
+            // Clear only the re-fetched months inside this semester so partial month failures
+            // keep their cached days and switching Active semester preserves other semesters.
             val months = events.mapTo(LinkedHashSet()) { it.monthYear }
             db.compileStatement(
                 "DELETE FROM academic_calendar WHERE semester_sub_id = ? AND month_year = ?",
@@ -1463,22 +1492,24 @@ object UserDatabase {
                 }
             }
         }
-        resolveCalendarSemesterLabel(semesterSubId, semesterName)
-        // Publish what is actually stored, so a partial sync keeps the other months on screen
-        _calendarEventsFlow.value = loadCalendarEvents(semesterSubId)
+        val activeSem = _activeSemesterIdFlow.value
+        if (activeSem == null || semesterSubId == activeSem) {
+            resolveCalendarSemesterLabel(semesterSubId, semesterName)
+            // Publish what is actually stored, so a partial sync keeps the other months on screen
+            _calendarEventsFlow.value = loadCalendarEvents(semesterSubId, publishEmpty = activeSem != null)
+        }
         bumpRevision()
     }
 
     private fun resolveCalendarSemesterLabel(semesterSubId: String, explicitName: String? = null) {
         _calendarSemesterIdFlow.value = semesterSubId
-        val fromExplicit = explicitName?.substringBefore(" - ")?.trim()?.takeIf { it.isNotBlank() }
+        val fromExplicit = explicitName?.let(::formatSemesterName)?.takeIf { it.isNotBlank() }
         val fromDb = semesterName(semesterSubId)
         val fromCache = SessionCache.load("academics/common/CalendarPreview")?.first?.let { html ->
             MarksParser.extractSemesters(html)
                 .firstOrNull { it.first == semesterSubId }
                 ?.second
-                ?.substringBefore(" - ")
-                ?.trim()
+                ?.let(::formatSemesterName)
                 ?.takeIf { it.isNotBlank() }
         }
         val resolved = fromExplicit ?: fromDb ?: fromCache
@@ -1500,21 +1531,24 @@ object UserDatabase {
         }.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
     }
 
-    /** Name of one semester, branch suffix removed. */
+    /** Name of one semester, branch suffix removed and title-cased. */
     fun semesterName(semesterSubId: String): String? {
         val db = helper?.readableDatabase ?: return null
         return db.rawQuery(
             "SELECT semester_name FROM semesters_attended WHERE semester_sub_id = ? LIMIT 1",
             arrayOf(semesterSubId),
         ).use { c ->
-            if (c.moveToFirst()) c.getString(0)?.substringBefore(" - ")?.takeIf { it.isNotBlank() } else null
+            if (c.moveToFirst()) c.getString(0)?.let(::formatSemesterName)?.takeIf { it.isNotBlank() } else null
         }
     }
 
-    fun loadCalendarEvents(semesterSubId: String? = null): List<CalendarDayEvent> {
+    fun loadCalendarEvents(
+        semesterSubId: String? = null,
+        publishEmpty: Boolean = false,
+    ): List<CalendarDayEvent> {
         val db = helper?.readableDatabase ?: return emptyList()
         val resolvedSemId = semesterSubId?.takeIf { it.isNotBlank() } ?: db.rawQuery(
-            "SELECT semester_sub_id FROM academic_calendar ORDER BY updated_at_ms DESC, semester_sub_id DESC LIMIT 1",
+            "SELECT semester_sub_id FROM academic_calendar ORDER BY semester_sub_id DESC, updated_at_ms DESC LIMIT 1",
             null,
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
 
@@ -1549,8 +1583,13 @@ object UserDatabase {
                 )
             }
         }
-        if (list.isNotEmpty()) {
-            resolvedSemId?.let { resolveCalendarSemesterLabel(it) }
+        if (list.isNotEmpty() || publishEmpty) {
+            if (resolvedSemId != null) {
+                resolveCalendarSemesterLabel(resolvedSemId)
+            } else if (publishEmpty) {
+                _calendarSemesterIdFlow.value = null
+                _calendarSemesterNameFlow.value = null
+            }
             _calendarEventsFlow.value = list
         }
         return list
@@ -1592,7 +1631,14 @@ object UserDatabase {
                 }
             }
         }
-        loadExamSchedule(regNo)
+        val activeSem = _activeSemesterIdFlow.value ?: getActiveSemesterId(regNo)
+        if (activeSem == null || semesterSubId == activeSem) {
+            loadExamSchedule(
+                regNo,
+                semesterSubId = if (activeSem != null) semesterSubId else null,
+                publishEmpty = activeSem != null,
+            )
+        }
         bumpRevision()
     }
 
@@ -1608,10 +1654,16 @@ object UserDatabase {
         }.use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
     }
 
-    fun loadExamSchedule(regNo: String, semesterSubId: String? = null): List<ExamScheduleEntry> {
+    fun loadExamSchedule(
+        regNo: String,
+        semesterSubId: String? = null,
+        publishEmpty: Boolean = false,
+    ): List<ExamScheduleEntry> {
         val db = helper?.readableDatabase ?: return emptyList()
-        val resolvedSemId = semesterSubId?.takeIf { it.isNotBlank() } ?: db.rawQuery(
-            "SELECT semester_sub_id FROM exam_schedule WHERE reg_no = ? ORDER BY updated_at_ms DESC, semester_sub_id DESC LIMIT 1",
+        val activeSem = _activeSemesterIdFlow.value ?: getActiveSemesterId(regNo)
+        val explicitSem = semesterSubId?.takeIf { it.isNotBlank() } ?: activeSem
+        val resolvedSemId = explicitSem ?: db.rawQuery(
+            "SELECT semester_sub_id FROM exam_schedule WHERE reg_no = ? ORDER BY semester_sub_id DESC, updated_at_ms DESC LIMIT 1",
             arrayOf(regNo),
         ).use { c -> if (c.moveToFirst()) c.getString(0) else null }
 
@@ -1656,8 +1708,9 @@ object UserDatabase {
                 )
             }
         }
-        if (semesterSubId.isNullOrBlank()) {
-            if (acceptsWriter(regNo)) _examScheduleFlow.value = list
+        val shouldPublish = explicitSem == null || resolvedSemId == activeSem || publishEmpty
+        if (shouldPublish && acceptsWriter(regNo)) {
+            _examScheduleFlow.value = list
         }
         return list
     }
@@ -1724,6 +1777,10 @@ object UserDatabase {
         } catch (e: Exception) {
             AppLog.d("db: purgeDatabase failed: ${e.message}")
         }
+        }
+        appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.apply {
+            if (regNo.isNullOrBlank()) clear() else remove("$KEY_ACTIVE_SEMESTER_PREFIX$regNo")
+            apply()
         }
         synchronized(flowLock) {
             _activeRegNoFlow.value = null
