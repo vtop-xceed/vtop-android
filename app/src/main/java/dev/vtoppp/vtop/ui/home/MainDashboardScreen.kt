@@ -259,7 +259,7 @@ fun MainDashboardScreen(
                         }
             }
 
-    LaunchedEffect(semesters, pill.kind, storedTimetable.isEmpty()) {
+    LaunchedEffect(semesters, latestSemesterId, pill.kind, storedTimetable.isEmpty()) {
         if (pill.kind == PillKind.Ready && storedTimetable.isEmpty()) {
             if (semesters.isEmpty()) {
                 val cachedSemesterId =
